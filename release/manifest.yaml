@@ -261,7 +261,12 @@ schema: 2
 # wrote down if it is stopped, is told the minutes left only in its last ten minutes, and a command started near its
 # cut-off is limited to the time left (GuardKit 7292ce44, guardkitfactory 35863fb; measured as arm 2b of the end-review
 # replay). Rich: "yes please ship the new end reviewer". Other pins as 2026.11.24-1.
-version: 2026.11.26-2
+# 4 December 2026: release 2026.12.04-1, the builder is told every bounded toolchain setting with its range, and a
+# builder whose toolchain block is rejected starts from the task's pinned copy and is shown the rejected field, rule and
+# value so it can repair it (GuardKit 5414430b, change L builder half and fault 2 b2; measured 3 of 3 against 0 of 3 in
+# the FEAT-DD93 builder replay); project command output that is not UTF-8 is read with replacements (GuardKit dbfafd1a,
+# b330592c). Rich: "yes please take faults 1 and 2 first". Other pins as 2026.11.26-2.
+version: 2026.12.04-1
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -337,7 +342,7 @@ repositories:
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
     branch: main
-    commit: 7292ce44f7536f4c0283b975d7f42202f01b6a89
+    commit: 5414430b631c318554e254d91d42d2bdf8f96b34
     role: named-context
   - name: nats-core
     url: https://github.com/guardkit/nats-core.git
