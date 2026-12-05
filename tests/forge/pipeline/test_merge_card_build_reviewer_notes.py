@@ -158,17 +158,17 @@ def test_notes_the_last_look_set_aside_are_counted() -> None:
 # written, uncut, on a line of its own straight after the opening line.
 
 _SENTENCE = (
-    "Not reviewed: after the last review, the end review's last repair (it stops "
-    "after 2 rounds) and a repair after the whole-feature check failed changed 11 "
-    "files in 2 commits (ce416a41 to 33605c6d): apps/web/e2e/profile-journey.spec.ts, "
+    "Not reviewed: 11 files changed after the end review last read this feature. Two "
+    "repairs made the changes: the repair after the end review's second and last round, "
+    "and a repair after the project's check of the finished feature failed. The "
+    "project's full check and its check of the finished feature then passed, but no "
+    "review has read the changes. The files: apps/web/e2e/profile-journey.spec.ts, "
     "apps/web/src/App.tsx, apps/web/src/api/profile.ts, apps/web/src/screens/Overview.tsx, "
     "apps/web/src/screens/Profile.tsx, apps/web/src/screens/ProfileUpload.tsx, "
     "apps/web/test/profile-facts.test.tsx, apps/web/test/profile-review.test.tsx, "
     "packages/career_agent/src/work/read-cv.ts, "
     "packages/career_agent/test/read-cv-update-request.test.ts, "
-    "packages/career_agent/test/read-cv.test.ts. The root check and the "
-    "whole-feature check passed on the result, but no review has read these "
-    "changes. Look at these files before approving."
+    "packages/career_agent/test/read-cv.test.ts. Commits ce416a41 to 33605c6d."
 )
 
 
@@ -215,3 +215,75 @@ async def test_a_notes_file_without_the_sentence_leaves_the_card_as_it_was(
     # The reviewer's notes line is exactly as it was before 5 December.
     (line,) = [w for w in lines if "build reviewer's notes" in w]
     assert line == card_line_about_the_build_review(_NOTES)
+
+
+@pytest.mark.asyncio
+async def test_the_sentence_guardkit_writes_is_the_line_the_card_shows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config, pool
+) -> None:
+    """The two halves joined: GuardKit's own rule works the list out from a real
+    repository and its records and writes the notes file where the runner exports
+    it; Forge's card reads that same file."""
+    import importlib
+    import importlib.util
+    import subprocess
+    import sys
+    import types
+
+    # GuardKit's orchestrator package imports the whole build on import, with
+    # dependencies Forge does not install; these two modules need none of them.
+    package = types.ModuleType("guardkit.orchestrator")
+    package.__path__ = [
+        str(Path(importlib.util.find_spec("guardkit").origin).parent / "orchestrator")
+    ]
+    monkeypatch.setitem(sys.modules, "guardkit.orchestrator", package)
+    for name in ("end_review", "build_review", "paths"):
+        # Recorded, so whatever this test imports is taken away again after it.
+        monkeypatch.setitem(sys.modules, f"guardkit.orchestrator.{name}", None)
+        del sys.modules[f"guardkit.orchestrator.{name}"]
+    end_review = importlib.import_module("guardkit.orchestrator.end_review")
+    build_review = importlib.import_module("guardkit.orchestrator.build_review")
+
+    repo = tmp_path / "the-build"  # the service's own fixtures use tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "test@example.com")
+    git("config", "user.name", "Test")
+    (repo / "app.py").write_text("print('built')\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "the reviewed feature")
+    reviewed = git("rev-parse", "HEAD")
+    (repo / "app.py").write_text("print('repaired')\n")
+    git("commit", "-q", "-am", "the end review's last repair")
+    repaired = git("rev-parse", "HEAD")
+    record = {
+        "feature": FEATURE_ID, "status": "finished",
+        "rounds": [
+            {"round": 1, "reviewed": True, "reviewed_commit": "0" * 40,
+             "repair": {"after_commit": reviewed}},
+            {"round": 2, "reviewed": True, "reviewed_commit": reviewed,
+             "repair": {"after_commit": repaired}},
+        ],
+    }
+    passed = [{"run": 1, "status": "passed", "candidate_sha": repaired, "ran_at": "1"}]
+    attempts = [{"attempt": 1, "candidate_sha": repaired, "passed": True, "ran_at": "2"}]
+    found = end_review.unreviewed(record, passed, attempts, repaired, repo)
+
+    receipts = tmp_path / "receipts"
+    build_review.write_feature_notes(
+        FEATURE_ID, [], receipts / BUILD_ID, unreviewed=found
+    )
+    monkeypatch.setenv("FORGE_RECEIPTS_DIR", str(receipts))
+    recorder = _Recorder()
+    await _service(
+        config, pool, recorder, lambda *_a, **_k: (a_record(), a_code_checks(), None)
+    ).maybe_offer(_event())
+    words, _details = _card(recorder)
+    assert found["sentence"].startswith("Not reviewed: 1 file changed after the end review")
+    assert words.splitlines()[1] == found["sentence"]
