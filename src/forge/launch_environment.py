@@ -357,8 +357,12 @@ LAUNCH_SETTINGS: tuple[tuple[str, str], ...] = (
     ),
     (
         "GUARDKIT_PLAYER_MODEL_LIMITS",
-        "how many calls each model may take at once from one build, so "
-        "several builds together do not crowd the one model seat",
+        "the builder's model window and reply limit, written as the build "
+        "system's JSON, for example {\"context_tokens\": 249000, "
+        "\"output_tokens\": null} (null: no reply limit); read for the builder "
+        "only. An empty value is not the same as unset: empty or unreadable "
+        "gives the builder a 131,072-token window and an 8,192-token reply "
+        "limit, with a warning in the build log",
     ),
     # --- the switches the owner turned on ----------------------------------
     # These four are a class of their own, and the reason they are named here
