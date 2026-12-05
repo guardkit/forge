@@ -619,14 +619,43 @@ def card_line_about_the_build_review(record: Any) -> str:
     return BUILD_REVIEW_NOTES_LINE.format(notes=" ".join(parts))
 
 
+#: GuardKit's list of the changes in the offered commit that no review read,
+#: with its sentence about them (``end_review.unreviewed``, 5 December 2026),
+#: in the same file.
+UNREVIEWED_KEY = "unreviewed"
+
+
+def card_line_about_unreviewed_changes(record: Any) -> str:
+    """GuardKit's sentence about the changes no review read, exactly as it
+    wrote it, or ``""``. Nothing in it is read, counted or cut here: GuardKit
+    makes the sentence and the list it describes from one rule."""
+    if not isinstance(record, Mapping):
+        return ""
+    found = record.get(UNREVIEWED_KEY)
+    sentence = found.get("sentence") if isinstance(found, Mapping) else None
+    return sentence.strip() if isinstance(sentence, str) else ""
+
+
+def read_build_review_lines(
+    build_id: str, feature_id: str | None = None, *, repo: str | None = None
+) -> tuple[str, str]:
+    """The card's two lines from the build review notes file: the sentence
+    about changes no review read, and the build reviewer's notes. Each is
+    ``""`` when there is nothing to say. Never raises."""
+    record, _why_not, _other = _read_one_record(
+        build_id, BUILD_REVIEW_NOTES_NAME, feature_id, repo
+    )
+    return (
+        card_line_about_unreviewed_changes(record),
+        card_line_about_the_build_review(record),
+    )
+
+
 def read_build_review_notes(
     build_id: str, feature_id: str | None = None, *, repo: str | None = None
 ) -> str:
     """The card line for the build reviewer's notes, or ``""``. Never raises."""
-    record, _why_not, _other = _read_one_record(
-        build_id, BUILD_REVIEW_NOTES_NAME, feature_id, repo
-    )
-    return card_line_about_the_build_review(record)
+    return read_build_review_lines(build_id, feature_id, repo=repo)[1]
 
 
 def read_what_was_checked(
@@ -2136,10 +2165,12 @@ class MergeOfferService:
         # final review left, shown as advice under the build, as the build
         # card shows the planner's notes. Off the event loop; a reader that
         # falls over leaves the card as it was.
+        # Beside them in the same file, GuardKit's sentence about the changes
+        # in the offered commit that no review read (5 December 2026).
         try:
-            review_notes = await asyncio.wait_for(
+            unreviewed, review_notes = await asyncio.wait_for(
                 asyncio.to_thread(
-                    read_build_review_notes,
+                    read_build_review_lines,
                     event.build_id,
                     event.feature_id,
                     repo=self._repo_of(event.build_id),
@@ -2154,7 +2185,7 @@ class MergeOfferService:
                 type(exc).__name__,
                 exc,
             )
-            review_notes = ""
+            unreviewed, review_notes = "", ""
 
         # WHEN PLANNING REGISTERED NO AFTER-DEPLOY CHECK (4 October 2026).
         # One sentence, read from planning's own record of the step, and
@@ -2211,6 +2242,10 @@ class MergeOfferService:
             # the not-checked line and each "Asked / Answered" pair without
             # reading a paragraph.
             lines = [" ".join(opening)]
+            # WHAT NO REVIEW READ (5 December 2026): GuardKit's sentence, as
+            # written and uncut, on its own line straight after the opening.
+            if unreviewed:
+                lines.append(unreviewed)
             if approved_branch is not None:
                 lines.append(card_line_about_tasks_not_included(not_included))
             if retention_advice:

@@ -21,6 +21,7 @@ import pytest
 from forge.pipeline.merge_offer import (
     BUILD_REVIEW_NOTES_NAME,
     card_line_about_the_build_review,
+    card_line_about_unreviewed_changes,
 )
 
 from .test_merge_offer_what_was_checked import (  # noqa: F401 — fixtures
@@ -149,3 +150,68 @@ def test_notes_the_last_look_set_aside_are_counted() -> None:
         {"notes": [one], "total": 1, "rechecked": "nonsense"}
     )
     assert "no longer appl" not in without
+
+
+# What no review read (5 December 2026): GuardKit writes the list of changes in
+# the offered commit that no review read, and one sentence about them made from
+# that list, under ``unreviewed``. The card shows the sentence exactly as
+# written, uncut, on a line of its own straight after the opening line.
+
+_SENTENCE = (
+    "Not reviewed: after the last review, the end review's last repair (it stops "
+    "after 2 rounds) and a repair after the whole-feature check failed changed 11 "
+    "files in 2 commits (ce416a41 to 33605c6d): apps/web/e2e/profile-journey.spec.ts, "
+    "apps/web/src/App.tsx, apps/web/src/api/profile.ts, apps/web/src/screens/Overview.tsx, "
+    "apps/web/src/screens/Profile.tsx, apps/web/src/screens/ProfileUpload.tsx, "
+    "apps/web/test/profile-facts.test.tsx, apps/web/test/profile-review.test.tsx, "
+    "packages/career_agent/src/work/read-cv.ts, "
+    "packages/career_agent/test/read-cv-update-request.test.ts, "
+    "packages/career_agent/test/read-cv.test.ts. The root check and the "
+    "whole-feature check passed on the result, but no review has read these "
+    "changes. Look at these files before approving."
+)
+
+
+@pytest.mark.asyncio
+async def test_the_unreviewed_sentence_is_shown_whole_on_its_own_line_after_the_opening(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config, pool
+) -> None:
+    _export(
+        tmp_path,
+        monkeypatch,
+        {**_NOTES, "unreviewed": {"reviewed": True, "commits": ["x"], "sentence": _SENTENCE}},
+    )
+    recorder = _Recorder()
+    await _service(
+        config, pool, recorder, lambda *_a, **_k: (a_record(), a_code_checks(), None)
+    ).maybe_offer(_event())
+    words, _details = _card(recorder)
+    lines = words.splitlines()
+    assert len(_SENTENCE) > 200  # longer than any reviewer note is cut to
+    assert lines[1] == _SENTENCE
+    assert lines.count(_SENTENCE) == 1
+    # The reviewer's own notes are still shown as before, on their own line.
+    assert any(line.startswith("The build reviewer's notes for you: ") for line in lines)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "notes",
+    [_NOTES, {**_NOTES, "unreviewed": {"sentence": "   "}}, {**_NOTES, "unreviewed": "nonsense"}],
+    ids=["no unreviewed key", "blank sentence", "not a record"],
+)
+async def test_a_notes_file_without_the_sentence_leaves_the_card_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config, pool, notes: Any
+) -> None:
+    _export(tmp_path, monkeypatch, notes)
+    recorder = _Recorder()
+    await _service(
+        config, pool, recorder, lambda *_a, **_k: (a_record(), a_code_checks(), None)
+    ).maybe_offer(_event())
+    words, _details = _card(recorder)
+    lines = words.splitlines()
+    assert card_line_about_unreviewed_changes(notes) == ""
+    assert "Not reviewed" not in words
+    # The reviewer's notes line is exactly as it was before 5 December.
+    (line,) = [w for w in lines if "build reviewer's notes" in w]
+    assert line == card_line_about_the_build_review(_NOTES)
