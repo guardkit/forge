@@ -670,6 +670,11 @@ FACTORY_ENV_NAMES=(
   GUARDKIT_STAMP_MODEL
   GUARDKIT_STAMP_MODEL_TIMEOUT_S
   GUARDKIT_STAMP_MODEL_MAX_TOKENS
+  # THE MODEL THE WHOLE-FEATURE CHECK CALLS (5 December 2026). The build
+  # system hands the product's final check this model group's name with the
+  # model door's address; unset, it hands the builder's own model. A name,
+  # not a credential.
+  GUARDKIT_FEATURE_CHECK_MODEL
   # THE QA VERIFIER'S SECOND OPINION (5 October 2026). The build system's
   # on/off switch for it and its two addresses. It only records an opinion
   # beside each Coach verdict and never stops a build. The machine side

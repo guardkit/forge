@@ -302,6 +302,18 @@ LAUNCH_SETTINGS: tuple[tuple[str, str], ...] = (
         "how long that model's answer, thinking included, may be; a number, "
         "not a credential",
     ),
+    # --- the model the whole-feature check's calls use (5 December 2026) ---
+    # The build system hands the product's whole-feature check a model name
+    # and the model door's address (GuardKit's
+    # ``guardkit/orchestrator/feature_check.py``). Unset, the name is the
+    # builder's own model group, which thinks at length; set, it names a group
+    # with thinking off. A name, not a credential; the address and key are the
+    # ones above.
+    (
+        "GUARDKIT_FEATURE_CHECK_MODEL",
+        "WHICH model group the product's whole-feature check calls; unset, "
+        "the build system hands the check the builder's own model, as before",
+    ),
     # --- the QA verifier's second opinion (5 October 2026) ----------------
     # Beside every Coach verdict the build system can ask a small QA model for
     # a second opinion. It only writes that opinion down: it never changes,

@@ -53,6 +53,7 @@ PARENT = {
     "GUARDKIT_STAMP_MODEL_URL": "http://localhost:4000/v1",
     "GUARDKIT_STAMP_MODEL_TIMEOUT_S": "30",
     "GUARDKIT_STAMP_MODEL_MAX_TOKENS": "4096",
+    "GUARDKIT_FEATURE_CHECK_MODEL": "a-check-model",
     "GUARDKIT_QAV_SHADOW": "1",
     "GUARDKIT_QAV_SHADOW_URL": "http://router:4000/v1",
     "GUARDKIT_QAV_PROBE_URL": "http://switchboard:9000",
@@ -140,8 +141,12 @@ def test_the_list_is_short() -> None:
 
     Raised from 40 to 43 on 1 November 2026 for GUARDKIT_REVIEW_REPAIR_TURN,
     GUARDKIT_LOCAL_SEAT_HOSTS and GUARDKIT_AUTOBUILD_PRESERVE_DEBUG, which every
-    sandbox carried and this list dropped (see the drift test below)."""
-    assert len(LAUNCH_SETTINGS) <= 43
+    sandbox carried and this list dropped (see the drift test below).
+
+    Raised from 43 to 44 on 5 December 2026 for GUARDKIT_FEATURE_CHECK_MODEL,
+    the model group the product's whole-feature check calls, which must reach
+    the build or the check silently keeps the builder's thinking model."""
+    assert len(LAUNCH_SETTINGS) <= 44
 
 
 def test_the_list_names_no_language_framework_or_product() -> None:
@@ -446,6 +451,27 @@ def test_each_stamp_setting_travels_on_its_own() -> None:
         for other in STAMP_SETTINGS:
             if other != name:
                 assert other not in env
+
+
+# ---------------------------------------------------------------------------
+# The model the whole-feature check calls (5 December 2026)
+# ---------------------------------------------------------------------------
+
+
+def test_the_feature_checks_model_name_reaches_the_build() -> None:
+    """The build system hands the product's whole-feature check the group
+    named in GUARDKIT_FEATURE_CHECK_MODEL (GuardKit's
+    ``guardkit/orchestrator/feature_check.py``), a group with thinking off.
+    Names left off this list have failed silently before. Set, it reaches the
+    launch with the parent's own value; unset, it stays unset and the check
+    gets the builder's own model, as before."""
+    name = "GUARDKIT_FEATURE_CHECK_MODEL"
+    without = {k: v for k, v in PARENT.items() if k != name}
+    env = build_launch_env(parent={**without, name: "product-check"})
+    assert env[name] == "product-check"
+
+    unset = build_launch_env(parent=without)
+    assert name not in unset
 
 
 # ---------------------------------------------------------------------------

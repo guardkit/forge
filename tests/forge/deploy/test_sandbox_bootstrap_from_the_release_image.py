@@ -1014,6 +1014,16 @@ class TestItStartsTwoContainersFromThatOneImage:
         # By name only: the values stay in the sandbox's own environment.
         assert "flash-next-t06" not in helper and "flash-next-t06" not in runner
 
+    def test_the_feature_checks_model_name_reaches_the_runner(self, sandbox):
+        """The model group the product's whole-feature check calls (5 December
+        2026). The build runs that check, so the runner must be handed the
+        name, by name only, from this script's own list."""
+        helper, runner = _the_two_starts(
+            sandbox, GUARDKIT_FEATURE_CHECK_MODEL="product-check"
+        )
+        assert "--env GUARDKIT_FEATURE_CHECK_MODEL" in runner
+        assert "product-check" not in helper and "product-check" not in runner
+
     def test_the_qa_verifiers_settings_reach_the_runner(self, sandbox):
         """The QA verifier's second opinion (5 October 2026): its switch and
         its two addresses reach both containers by name. The machine side
@@ -2916,6 +2926,16 @@ class TestAFreshInstallForwardsWhatTheBootstrapNeeds:
             "GUARDKIT_STAMP_MODEL_MAX_TOKENS",
         } <= self._names(relative)
         assert "GUARDKIT_STAMP_MODEL_URL" not in self._names(relative)
+
+    @pytest.mark.parametrize(
+        "relative", ["deploy/estate/.env.example", "deploy/compose/.env.example"]
+    )
+    def test_the_feature_checks_model_name_is_forwarded(self, relative):
+        """5 December 2026: set on the machine, the model group the product's
+        whole-feature check calls reaches the sandbox, and from there the
+        runner and the build. Left off, the check silently keeps the
+        builder's own model."""
+        assert "GUARDKIT_FEATURE_CHECK_MODEL" in self._names(relative)
 
     @pytest.mark.parametrize(
         "relative", ["deploy/estate/.env.example", "deploy/compose/.env.example"]
