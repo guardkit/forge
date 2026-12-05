@@ -266,7 +266,12 @@ schema: 2
 # value so it can repair it (GuardKit 5414430b, change L builder half and fault 2 b2; measured 3 of 3 against 0 of 3 in
 # the FEAT-DD93 builder replay); project command output that is not UTF-8 is read with replacements (GuardKit dbfafd1a,
 # b330592c). Rich: "yes please take faults 1 and 2 first". Other pins as 2026.11.26-2.
-version: 2026.12.04-1
+# 5 December 2026: release 2026.12.05-1, a repair round no longer refuses approved work over files git ignores and does
+# not track when their only reason to be protected was a name starting with a dot (the tests' .coverage, mypy's cache
+# .gitignore); named reasons, tracked dotfiles and a self-ignoring .gitignore stay protected (GuardKit d51bbb64; FEAT-5C77
+# refused three approved turns for these files; measured on career-assistant-python at 497b0eb2). Rich: "yes please go
+# ahead with the Python repair fix". Other pins as 2026.12.04-1.
+version: 2026.12.05-1
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -342,7 +347,7 @@ repositories:
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
     branch: main
-    commit: 5414430b631c318554e254d91d42d2bdf8f96b34
+    commit: d51bbb640693b5696b15db0d8b26353e230d08d0
     role: named-context
   - name: nats-core
     url: https://github.com/guardkit/nats-core.git
