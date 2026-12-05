@@ -379,8 +379,8 @@ CONCURRENCY_SETTINGS = {
 
 def test_the_build_systems_concurrency_settings_reach_the_build() -> None:
     """How many tasks at once, whether two tasks in one area wait for each
-    other, and each model's own limit. Set on the machine, they reach the
-    build; unset, the build system keeps its own defaults."""
+    other, and the builder's model window and reply limit. Set on the machine,
+    they reach the build; unset, the build system keeps its own defaults."""
     env = build_launch_env(parent={**PARENT, **CONCURRENCY_SETTINGS})
     for name, value in CONCURRENCY_SETTINGS.items():
         assert env[name] == value

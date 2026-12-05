@@ -983,8 +983,9 @@ class TestItStartsTwoContainersFromThatOneImage:
 
     def test_the_build_systems_concurrency_settings_reach_the_runner(self, sandbox):
         """How many tasks at once, whether tasks touching one area wait, and
-        each model's own limits (3 October 2026, concurrent builds). Set on the
-        machine, they reach the runner by name, like the two time limits."""
+        the builder's model window and reply limit (3 October 2026, concurrent
+        builds). Set on the machine, they reach the runner by name, like the
+        two time limits."""
         names = {
             "GUARDKIT_MAX_PARALLEL_TASKS": "1",
             "GUARDKIT_WAVE_SAME_AREA": "serial",

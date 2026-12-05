@@ -642,8 +642,9 @@ FACTORY_ENV_NAMES=(
   GUARDKIT_AUTOBUILD_TASK_TIMEOUT_FLOOR
   # HOW MUCH RUNS AT ONCE (3 October 2026, concurrent builds). The first three
   # are the build system's own: how many of one build's tasks run at once,
-  # whether tasks touching one area wait for each other, and each model's own
-  # limit. Unset keeps the build system's defaults. The last is the factory's:
+  # whether tasks touching one area wait for each other, and the builder's
+  # model window and reply limit (guardkitfactory's JSON, read for the builder
+  # only). Unset keeps the build system's defaults. The last is the factory's:
   # how many builds the runner serves at once (see start_runner). All four
   # are the factory's settings, not a project's.
   GUARDKIT_MAX_PARALLEL_TASKS
