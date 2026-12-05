@@ -579,6 +579,17 @@ def test_every_build_system_setting_the_sandbox_carries_reaches_the_build() -> N
     runner = _names_the_runner_hands_its_containers()
     assert "GUARDKIT_HARNESS" in runner, "the runner's list was not read"
 
+    # The checks below only look forwards, so a name missing from the first
+    # list passes them and never arrives. The whole-feature check's model
+    # group (5 December 2026) is held on all three lists here.
+    check_model = "GUARDKIT_FEATURE_CHECK_MODEL"
+    for path in _EXAMPLE_ENV_FILES:
+        assert check_model in _names_the_host_hands_the_sandbox(path), (
+            f"{path.relative_to(_REPO)} does not hand {check_model} to the sandbox"
+        )
+    assert check_model in runner, f"sandbox-runner.sh does not pass {check_model}"
+    assert check_model in launched, f"LAUNCH_SETTINGS does not pass {check_model}"
+
     problems = []
     for path in _EXAMPLE_ENV_FILES:
         for name in _names_the_host_hands_the_sandbox(path):
