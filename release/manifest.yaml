@@ -270,8 +270,13 @@ schema: 2
 # not track when their only reason to be protected was a name starting with a dot (the tests' .coverage, mypy's cache
 # .gitignore); named reasons, tracked dotfiles and a self-ignoring .gitignore stay protected (GuardKit d51bbb64; FEAT-5C77
 # refused three approved turns for these files; measured on career-assistant-python at 497b0eb2). Rich: "yes please go
-# ahead with the Python repair fix". Other pins as 2026.12.04-1.
-version: 2026.12.05-1
+# ahead with the Python repair fix". Other pins as 2026.12.04-1. Built, never installed: replaced by 2026.12.05-2.
+# 5 December 2026: release 2026.12.05-2, the repair-round fix above plus a send-back no longer tells the builder its
+# tests failed because of "a concurrent task in this parallel wave" when tasks hold the working copy one at a time (the
+# checkout lock since 24 October), so it is told to fix the code instead (GuardKit 6bcc00ad, 381fc9fb; all 27 saved
+# send-backs with that label since 12 November become "code", no other replayed label changes). Rich: "yes please build
+# the fault 3 fix for tonight's release". Other pins as 2026.12.04-1.
+version: 2026.12.05-2
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -347,7 +352,7 @@ repositories:
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
     branch: main
-    commit: d51bbb640693b5696b15db0d8b26353e230d08d0
+    commit: 381fc9fb9861eb069361d2b6136696bf4f7b9cc7
     role: named-context
   - name: nats-core
     url: https://github.com/guardkit/nats-core.git
