@@ -276,7 +276,14 @@ schema: 2
 # checkout lock since 24 October), so it is told to fix the code instead (GuardKit 6bcc00ad, 381fc9fb; all 27 saved
 # send-backs with that label since 12 November become "code", no other replayed label changes). Rich: "yes please build
 # the fault 3 fix for tonight's release". Other pins as 2026.12.04-1.
-version: 2026.12.05-2
+# 6 December 2026: release 2026.12.06-1. The merge card names the changes no review read and no card goes out while a
+# failed task's tests are red (GuardKit 15a28bd9; Forge 316f7e49 shows its sentence uncut); each final-check repair
+# keeps the instructions it was sent (7f21f5d9); a send-back no longer says "code defect" when no cause was
+# recognised, no longer calls a product's own invalid_request words environmental, and the whole-feature retry no
+# longer says "the parts are right" (8c8df37f, aac53631; its builder replay runs after this release, before any live
+# build); the builder's attempt record writes each call and reply as it happens (GuardKit bb00cb00, guardkitfactory
+# 3c64651f); the final check's own model setting (aedf5e99). Other pins as 2026.12.05-2.
+version: 2026.12.06-1
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -347,12 +354,12 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: 0dd38562bc92c8c207fef68573ff57d8c78aaae4
+    commit: 316f7e49f59125ef2df355eca0516aa49c37fda7
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
     branch: main
-    commit: 381fc9fb9861eb069361d2b6136696bf4f7b9cc7
+    commit: bb00cb0011e52c73c9c7cea49952810b24598a4b
     role: named-context
   - name: nats-core
     url: https://github.com/guardkit/nats-core.git
@@ -367,7 +374,7 @@ repositories:
   - name: guardkitfactory
     url: https://github.com/guardkit/guardkitfactory.git
     branch: main
-    commit: 35863fbf1c2a26a22dfd86a530fe0d0ff281ad5f
+    commit: 3c64651fa8ffbd28b1e9aab8e94b62a93a9f30a2
     role: named-context
   # THE SIXTH REPOSITORY (25 September 2026). It is a named context like the
   # four above — the jarvis image is built from ITS clone, at this pin, and
