@@ -283,7 +283,11 @@ schema: 2
 # longer says "the parts are right" (8c8df37f, aac53631; its builder replay runs after this release, before any live
 # build); the builder's attempt record writes each call and reply as it happens (GuardKit bb00cb00, guardkitfactory
 # 3c64651f); the final check's own model setting (aedf5e99). Other pins as 2026.12.05-2.
-version: 2026.12.06-1
+# 8 December 2026: release 2026.12.08-1, the builder is told its model's real window and has no reply limit, so its
+# conversation is summarised later (guardkitfactory e92d1f95, with the cancelled-call record repair bb92ff01 and its
+# test 73228c19; the sandboxes set GUARDKIT_PLAYER_MODEL_LIMITS); Forge 7a65b3c0 describes that setting. Its
+# re-test at the live load passed on 8 December. Other pins as 2026.12.06-1.
+version: 2026.12.08-1
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -354,7 +358,7 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: 316f7e49f59125ef2df355eca0516aa49c37fda7
+    commit: 7a65b3c0e9cc8386d80cfcf1eef739bbdb92ddc1
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
@@ -374,7 +378,7 @@ repositories:
   - name: guardkitfactory
     url: https://github.com/guardkit/guardkitfactory.git
     branch: main
-    commit: 3c64651fa8ffbd28b1e9aab8e94b62a93a9f30a2
+    commit: e92d1f95dfa465a447e7c17da1f10f8961c38bad
     role: named-context
   # THE SIXTH REPOSITORY (25 September 2026). It is a named context like the
   # four above — the jarvis image is built from ITS clone, at this pin, and
