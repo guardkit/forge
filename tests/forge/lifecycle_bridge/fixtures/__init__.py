@@ -33,9 +33,10 @@ revalidated through the SDK parser. The rows are now the bytes the runner
 sends: two runs (success, then failure) joined with ``runs.join_stream``,
 each ``metadata`` / ``values`` ... / ``end``. Compared with the same
 recording on 0.14.1: 0.20.2 adds a closing ``end`` part (``run_id`` and
-``status``) to every run, and gives every part its own event id (0.14.1
-could repeat an id for two parts in the same millisecond); the ``values``
-data is identical. On both versions the runner's values carry only
+``status``) to every run, sent without an ``id:`` line (the SDK reports
+the stream's last id for it, as SSE says), and gives every other part its
+own event id (0.14.1 could repeat an id for two parts in the same
+millisecond); the ``values`` data is identical. On both versions the runner's values carry only
 ``messages`` and ``async_tasks`` (no ``todos`` / ``files``), and the first
 part already carries ``async_tasks`` empty.
 

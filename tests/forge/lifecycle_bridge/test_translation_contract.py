@@ -488,6 +488,15 @@ class TestPinnedSdkWireContract:
             "GET /threads/thread-deepagents/runs/"
             "run-deepagents-001/stream?"
         )
+        # A part sent without an "id:" line (langgraph-api 0.20.2's "end"
+        # part) reports the last id the stream carried: that is the SSE
+        # rule for the last event ID, and the SDK follows it.
+        expected_ids: list[str | None] = []
+        last_id: str | None = None
+        for record in records:
+            if record.get("id") is not None:
+                last_id = record["id"]
+            expected_ids.append(last_id)
         assert [
             {"event": part.event, "data": part.data, "id": part.id}
             for part in parts
@@ -495,9 +504,9 @@ class TestPinnedSdkWireContract:
             {
                 "event": record["event"],
                 "data": record.get("data"),
-                "id": record.get("id"),
+                "id": expected_id,
             }
-            for record in records
+            for record, expected_id in zip(records, expected_ids, strict=True)
         ]
 
         success_translator = StreamEventTranslator()
