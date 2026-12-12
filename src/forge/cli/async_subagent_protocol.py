@@ -1,6 +1,6 @@
 """Forge-owned operating contract for remote async autobuild tasks.
 
-Deep Agents 0.7.14 deliberately leaves
+Deep Agents (0.7.14, and still 0.7.49) deliberately leaves
 ``AsyncSubAgentMiddleware.system_prompt`` unset unless the application
 supplies one.  Forge depends on more than the tool schemas: its supervisor
 must know when task state is live, how updates and cancellation behave, and

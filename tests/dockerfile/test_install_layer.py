@@ -65,7 +65,7 @@ PRIVATE_INSTALL_REQUIREMENTS = (
     "/tmp/guardkit",
     "--requirement",
     IMAGE_LOCK_PATH,
-    "deepagents==0.7.14",
+    "deepagents==0.7.49",
 )
 
 PRIVATE_LAYOUT_GATES = (
@@ -218,7 +218,7 @@ def _assert_builder_install_contract(dockerfile_text: str) -> None:
         dockerfile_text
     ) == PRIVATE_INSTALL_REQUIREMENTS, (
         "The only pip install must resolve all private local projects, the "
-        f"exact image lock at {IMAGE_LOCK_PATH}, and deepagents==0.7.14 in "
+        f"exact image lock at {IMAGE_LOCK_PATH}, and deepagents==0.7.49 in "
         "one coherent transaction"
     )
     assert not re.search(
@@ -531,8 +531,8 @@ class TestBuilderStageInstallLayer:
             for requirement in requirements
             if requirement.startswith("deepagents")
         ]
-        assert sdk_requirements == ["deepagents==0.7.14"], (
-            "The coherent image install must pin exactly deepagents==0.7.14"
+        assert sdk_requirements == ["deepagents==0.7.49"], (
+            "The coherent image install must pin exactly deepagents==0.7.49"
         )
 
     def test_nats_core_installed_from_buildkit_context(

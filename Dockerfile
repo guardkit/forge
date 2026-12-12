@@ -203,9 +203,9 @@ RUN pip install \
         /tmp/guardkitfactory \
         /tmp/guardkit \
         --requirement /build/requirements-image-py314.lock \
-        'deepagents==0.7.14' \
+        'deepagents==0.7.49' \
     && pip check \
-    && python -c "import importlib.metadata as m; import forge, guardkit, guardkit._installer_core, guardkitfactory; assert m.version('deepagents') == '0.7.14'"
+    && python -c "import importlib.metadata as m; import forge, guardkit, guardkit._installer_core, guardkitfactory; assert m.version('deepagents') == '0.7.49'"
 
 # ---------------------------------------------------------------------------
 # Stage 1b: the Opengrep security rules for the nightly security sweep

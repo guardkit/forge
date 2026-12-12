@@ -21,7 +21,7 @@
 #   (iv)  the LangGraph leg harness is real: ``import guardkitfactory`` (which
 #         eagerly imports guardkitfactory.harness, hence the whole
 #         deepagents/langchain/langgraph stack), the deepagents that actually
-#         landed is exactly 0.7.14, Forge's constructed middleware carries its
+#         landed is exactly 0.7.49, Forge's constructed middleware carries its
 #         application-owned async protocol and five tools, a prompt-less
 #         middleware is rejected, AND the ``guardkit task-review`` CLI leg
 #         answers. Added after the conductor's first real leg died
@@ -380,9 +380,9 @@ if "state_schema" not in params:
     )
 
 version = deepagents.__version__
-if version != "0.7.14":
+if version != "0.7.49":
     raise SystemExit(
-        f"deepagents {version} is installed; Forge requires exactly 0.7.14"
+        f"deepagents {version} is installed; Forge requires exactly 0.7.49"
     )
 
 middleware = _build_async_subagent_middleware(

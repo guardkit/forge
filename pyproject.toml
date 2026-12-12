@@ -12,11 +12,11 @@ authors = [
     { name = "Richard Woollcott", email = "rich@appmilla.com" },
 ]
 dependencies = [
-    "deepagents==0.7.14",
-    "langchain>=1.4,<2",
-    "langchain-core>=1.6.3,<2",
-    "langgraph>=1.2.11,<2",
-    "langsmith>=0.12.4,<1",
+    "deepagents==0.7.49",
+    "langchain>=1.5.3,<2",
+    "langchain-core>=1.9.2,<2",
+    "langgraph>=1.3.2,<2",
+    "langsmith>=0.16.11,<1",
     # TASK-FRR-PEB-003 AC-5 — explicit upper bounds on langgraph-sdk and
     # langgraph-api so a silent minor bump cannot reshape the SSE
     # ``StreamPart`` payload that ``StreamEventTranslator`` (in
@@ -27,8 +27,12 @@ dependencies = [
     # LangChain 1.4 resolves LangGraph >=1.2.11, whose metadata requires
     # langgraph-sdk>=0.4.2. Keep the SSE-sensitive SDK line bounded to 0.4.x;
     # the recorded translation fixtures are revalidated with every change.
-    "langgraph-sdk>=0.4.2,<0.5",
-    "langgraph-api==0.14.1",
+    # 12 December 2026: deepagents-code 0.2.23 (the builder's coding program,
+    # installed in the same image) requires langgraph-cli[inmem]>=0.5.1, which
+    # brings langgraph-api 0.20.x; 0.14.1 cannot be kept beside it. The SSE
+    # fixtures must be re-recorded against 0.20.2 before a release.
+    "langgraph-sdk>=0.4.16,<0.5",
+    "langgraph-api==0.20.2",
     "langchain-community>=0.4,<0.5",
     "langchain-anthropic>=1.4,<2",
     # nats-core: widened <0.7 -> <0.8 (WS2 B8, 2026-07-09). The 0.6.0 -> 0.7.0
@@ -53,7 +57,7 @@ dependencies = [
     # Major-line caps match what `pip install` resolves today; tighten if
     # the codebase starts depending on click 9.x or rich 15.x APIs.
     "click>=8.1,<9",
-    # Required dcode 0.1.69 uses Rich 15; verify CLI formatting on this band.
+    # Required dcode (0.1.69, and still 0.2.23) uses Rich 15; verify CLI formatting on this band.
     "rich>=15,<16",
     # TASK-FRR-PEB-010: ``packaging`` powers
     # ``forge.lifecycle_bridge.version_check.check_langgraph_runner_version``'s
@@ -62,7 +66,7 @@ dependencies = [
     # ``setuptools``-less wheel install (or a future setuptools that
     # stops vendoring ``packaging``) does not silently break the
     # version-skew diagnostic at daemon boot.
-    # Required dcode 0.1.69 shares the runner environment and requires >=26.2.
+    # Required dcode (0.1.69, and still 0.2.23) shares the runner environment and requires >=26.2.
     "packaging>=26.2,<27",
 ]
 
@@ -88,7 +92,7 @@ providers = [
 # ``uv pip install -e ".[sidecar]"`` (or ``uv sync --extra sidecar``) so the
 # ``langgraph`` CLI the unit's ExecStart depends on is present and pinned.
 sidecar = [
-    "langgraph-cli[inmem]>=0.4,<0.5",
+    "langgraph-cli[inmem]>=0.5.1,<0.6",
 ]
 # Fleet-memory priors wire (forge.adapters.fleet_memory): the gate's
 # priors read reuses fleet-memory's retrieval surface per item
