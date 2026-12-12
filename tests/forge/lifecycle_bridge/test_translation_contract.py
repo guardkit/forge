@@ -360,9 +360,13 @@ class TestDeepagentsRunnerShape:
 
         records = _load_fixture(DEEPAGENTS_RUNNER_FIXTURE)
         # First non-metadata, non-pre-state record carrying async_tasks.
+        # Recorded from a real runner (12 December 2026): the pre-state
+        # part already carries the channel, empty, so the pre-state rows
+        # are skipped by their annotation, as this comment always said.
         first_with_state = next(
             r for r in records
             if r.get("event") == "values"
+            and r.get("_path") != "deepagents-pre-state"
             and isinstance(r.get("data"), dict)
             and "async_tasks" in r["data"]
         )
@@ -469,11 +473,13 @@ class TestPinnedSdkWireContract:
     """Revalidate the recorded runner fixture through the actual SDK parser."""
 
     @pytest.mark.asyncio
-    async def test_sdk_044_parses_recorded_sse_and_translator_contract(
+    async def test_pinned_sdk_parses_recorded_sse_and_translator_contract(
         self,
     ) -> None:
-        assert version("langgraph-sdk") == "0.4.4"
-        assert version("langgraph-api") == "0.14.1"
+        # The versions the fixture was recorded with (12 December 2026);
+        # re-record with fixtures/recording/run.sh when either moves.
+        assert version("langgraph-sdk") == "0.4.17"
+        assert version("langgraph-api") == "0.20.2"
         records = _load_fixture(DEEPAGENTS_RUNNER_FIXTURE)
 
         parts, request_line = await _sdk_parts_from_fake_service(records)
