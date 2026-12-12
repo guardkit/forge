@@ -3810,11 +3810,6 @@ DYNAMIC_IMPORT_ALLOWED: dict[tuple[str, str], str] = {
         "standard library and the module is returned to the one caller that "
         "reads its search functions"
     ),
-    ("subagents/inmem_cancel_compat.py", "install_inmem_cancel_listener_compat"): (
-        "holds the in-memory graph runtime's ops module (a third-party module "
-        "that starts no process) behind a test seam, because the reviewed "
-        "compatibility fix replaces one function on that module"
-    ),
 }
 
 
