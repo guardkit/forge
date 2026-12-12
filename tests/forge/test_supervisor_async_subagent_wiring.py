@@ -659,13 +659,21 @@ class _FakeRemoteThreads:
         self.created = 0
         self.values_by_thread: dict[str, dict[str, Any]] = {}
 
-    async def create(self) -> dict[str, str]:
+    async def create(self, **kwargs: Any) -> dict[str, str]:
+        # Deep Agents 0.7.49 passes the new thread's metadata (the parent and
+        # the subagent's name); the stand-in accepts it as the real client does.
         self.created += 1
         thread_id = f"remote-thread-{self.created}"
         return {"thread_id": thread_id}
 
     async def get(self, *, thread_id: str) -> dict[str, Any]:
         return {"values": self.values_by_thread.get(thread_id, {})}
+
+    async def search(self, **kwargs: Any) -> list[dict[str, Any]]:
+        # Deep Agents 0.7.49 reads a thread by a search on its ID first and
+        # falls back to ``get`` when the search finds nothing, as an older
+        # Agent Server answers; the stand-in answers that way.
+        return []
 
 
 class _FakeRemoteRuns:
@@ -681,8 +689,13 @@ class _FakeRemoteRuns:
         return {"run_id": run_id}
 
     async def get(self, *, thread_id: str, run_id: str) -> dict[str, Any]:
-        del thread_id
-        return dict(self.status_by_run[run_id])
+        # A real run record carries its own IDs; Deep Agents 0.7.49 reads
+        # ``run_id`` from it when it reports a check.
+        return {"run_id": run_id, "thread_id": thread_id, **self.status_by_run[run_id]}
+
+    async def list(self, *, thread_id: str, limit: int = 10) -> list[dict[str, Any]]:
+        del thread_id, limit
+        return []
 
     async def cancel(self, *, thread_id: str, run_id: str) -> None:
         self.cancelled.append((thread_id, run_id))
@@ -718,7 +731,7 @@ class TestAsyncSubAgentFakeTransport:
         start = await tools["start_async_task"].coroutine(
             description="Build FEAT-1",
             subagent_type="autobuild_runner",
-            runtime=SimpleNamespace(tool_call_id="start-1", state={}),
+            runtime=SimpleNamespace(config={}, tool_call_id="start-1", state={}),
         )
         task = start.update["async_tasks"]["remote-thread-1"]
         assert task["status"] == "running"
@@ -731,6 +744,7 @@ class TestAsyncSubAgentFakeTransport:
             task_id=task["task_id"],
             message="Use the corrected acceptance criteria",
             runtime=SimpleNamespace(
+                config={},
                 tool_call_id="update-1",
                 state={"async_tasks": {task["task_id"]: task}},
             ),
@@ -743,6 +757,7 @@ class TestAsyncSubAgentFakeTransport:
         cancel = await tools["cancel_async_task"].coroutine(
             task_id=updated["task_id"],
             runtime=SimpleNamespace(
+                config={},
                 tool_call_id="cancel-1",
                 state={"async_tasks": {updated["task_id"]: updated}},
             ),
@@ -756,7 +771,7 @@ class TestAsyncSubAgentFakeTransport:
         terminal_start = await tools["start_async_task"].coroutine(
             description="Build FEAT-2",
             subagent_type="autobuild_runner",
-            runtime=SimpleNamespace(tool_call_id="start-2", state={}),
+            runtime=SimpleNamespace(config={}, tool_call_id="start-2", state={}),
         )
         terminal_task = terminal_start.update["async_tasks"][
             "remote-thread-2"
@@ -771,6 +786,7 @@ class TestAsyncSubAgentFakeTransport:
         checked = await tools["check_async_task"].coroutine(
             task_id=terminal_task["task_id"],
             runtime=SimpleNamespace(
+                config={},
                 tool_call_id="check-2",
                 state={
                     "async_tasks": {
@@ -788,6 +804,7 @@ class TestAsyncSubAgentFakeTransport:
         missing = await tools["check_async_task"].coroutine(
             task_id="not-tracked",
             runtime=SimpleNamespace(
+                config={},
                 tool_call_id="check-missing",
                 state={"async_tasks": {}},
             ),
