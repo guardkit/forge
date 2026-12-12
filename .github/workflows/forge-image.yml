@@ -194,13 +194,13 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Set up Python 3.12
+      - name: Set up Python 3.14
         working-directory: forge
-        run: uv python install 3.12
+        run: uv python install 3.14
 
       - name: Install forge test dependencies (uv, sibling nats-core)
         working-directory: forge
-        run: uv sync --frozen --extra dev
+        run: uv sync --frozen --python 3.14 --extra dev
 
       # ---------------------------------------------------------------
       # Step 5: Build the image via the canonical producer script
@@ -315,7 +315,9 @@ jobs:
   # fired: GitHub's Actions API reported 0 runs of this workflow, ever.
   # The real before-figure is therefore 0 tests executed, not 26.
   #
-  # MEASURED, 2026-08-22, on Python 3.12 (the version this job installs)
+  # (12 December 2026: both jobs now install Python 3.14, the image's version, because
+  # guardkitfactory's deepagents-code 0.2 needs it; the figures below are from 3.12.)
+  # MEASURED, 2026-08-22, on Python 3.12 (the version this job then installed)
   # in a REPRODUCTION OF THIS RUNNER'S LAYOUT — forge and nats-core
   # unpacked as siblings by ``git archive``, with NO fleet-memory present,
   # which is what the checkout steps below actually lay down:
@@ -400,9 +402,9 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Set up Python 3.12
+      - name: Set up Python 3.14
         working-directory: forge
-        run: uv python install 3.12
+        run: uv python install 3.14
 
       # Same install as the image job, and for the same reasons: pip
       # cannot resolve nats-core, uv can, from ../nats-core; and
@@ -411,7 +413,7 @@ jobs:
       # path source. See the long note in the image job above.
       - name: Install forge and its test dependencies
         working-directory: forge
-        run: uv sync --frozen --extra dev
+        run: uv sync --frozen --python 3.14 --extra dev
 
       # WHAT IS EXCLUDED, AND WHY. Both exclusions are for tests that
       # need infrastructure a GitHub runner does not have. Neither hides
