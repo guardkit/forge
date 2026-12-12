@@ -1870,6 +1870,13 @@ remove_leftover_fixtures() {
   done
 }
 
+# GRPC_ENABLE_FORK_SUPPORT=0 (12 December 2026, the Deep Agents upgrade): from
+# langgraph-api 0.20 the runner's own runtime works over gRPC, and gRPC's fork
+# handlers crashed a child process between fork and exec when other threads were
+# inside gRPC. Measured on that runner, 200 starts each: 24 to 55 plain starts and
+# 75 to 98 starts shaped like a build launch died of signal 11; with this setting,
+# 0. The runner's children exec at once and use no gRPC, so they need no fork
+# support. gRPC's own documented switch, set for this container only.
 start_runner() {
   remove_leftover_fixtures
   log "starting the build runner from ${IMAGE_REFERENCE} on this sandbox's own network, ${BIND}:${RUNNER_PORT}"
@@ -1887,6 +1894,7 @@ start_runner() {
     ${ENV_ARGUMENTS[@]+"${ENV_ARGUMENTS[@]}"} \
     --env "OPENAI_API_KEY=${MODEL_KEY_PLACEHOLDER}" \
     --env "${FACTORY_LAUNCH_SETTING}" \
+    --env "GRPC_ENABLE_FORK_SUPPORT=0" \
     "${MOUNTS[@]}" \
     ${ENGINE_SOCKET_ARGUMENTS[@]+"${ENGINE_SOCKET_ARGUMENTS[@]}"} \
     --volume "${RUNNER_CONFIG_FILE}:${RUNNER_CONFIG_IN_CONTAINER}:ro" \

@@ -1059,6 +1059,13 @@ class TestItStartsTwoContainersFromThatOneImage:
         assert " dev " in runner
         assert "--n-jobs-per-worker 4" in runner
 
+    def test_the_runner_turns_off_grpcs_fork_handlers(self, sandbox):
+        """From langgraph-api 0.20 the runner's runtime works over gRPC, whose
+        fork handlers crashed build processes at start (signal 11, 12 December
+        2026). The runner is started with gRPC's own switch for them off."""
+        _helper, runner = _the_two_starts(sandbox)
+        assert "--env GRPC_ENABLE_FORK_SUPPORT=0" in runner
+
     def test_unset_the_runner_serves_one_build_at_a_time_as_today(self, sandbox):
         _helper, runner = _the_two_starts(sandbox)
         assert "--n-jobs-per-worker 1" in runner
