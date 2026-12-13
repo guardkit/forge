@@ -287,7 +287,12 @@ schema: 2
 # conversation is summarised later (guardkitfactory e92d1f95, with the cancelled-call record repair bb92ff01 and its
 # test 73228c19; the sandboxes set GUARDKIT_PLAYER_MODEL_LIMITS); Forge 7a65b3c0 describes that setting. Its
 # re-test at the live load passed on 8 December. Other pins as 2026.12.06-1.
-version: 2026.12.08-1
+# 13 December 2026: release 2026.12.13-1. The kept builder report carries the builder's own concerns instead of an
+# emptied list (GuardKit e75322f6). After each round's end review, a short pass makes the product's own model call
+# where the change adds or changes one, and reports a refused or failed call in the server's words (GuardKit cce736b1
+# and b4aa3a16, with guardkitfactory a0a9c797, which lets one shell be given named settings); its replay passed all six
+# marks on 13 December. Other pins as 2026.12.08-1.
+version: 2026.12.13-1
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -363,7 +368,7 @@ repositories:
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
     branch: main
-    commit: bb00cb0011e52c73c9c7cea49952810b24598a4b
+    commit: b4aa3a16a3147472f1ee48d20b9905225a10bc03
     role: named-context
   - name: nats-core
     url: https://github.com/guardkit/nats-core.git
@@ -378,7 +383,7 @@ repositories:
   - name: guardkitfactory
     url: https://github.com/guardkit/guardkitfactory.git
     branch: main
-    commit: e92d1f95dfa465a447e7c17da1f10f8961c38bad
+    commit: a0a9c797d3bc8706a87db6314e1a70ea765fc052
     role: named-context
   # THE SIXTH REPOSITORY (25 September 2026). It is a named context like the
   # four above — the jarvis image is built from ITS clone, at this pin, and
