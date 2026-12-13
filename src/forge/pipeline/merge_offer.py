@@ -636,18 +636,40 @@ def card_line_about_unreviewed_changes(record: Any) -> str:
     return sentence.strip() if isinstance(sentence, str) else ""
 
 
+#: GuardKit's sentence about faults the end review placed in files the
+#: project declares read-only for the builder that are still open, or were
+#: sent to a final repair no review read (``end_review.not_done``, 13 December
+#: 2026), in the same file.
+NOT_DONE_KEY = "not_done"
+
+
+def card_line_about_what_is_not_done(record: Any) -> str:
+    """GuardKit's sentence about faults in read-only files that are still
+    open or were never checked, exactly as it wrote it, or ``""``. As with
+    :func:`card_line_about_unreviewed_changes`, nothing in it is read, counted
+    or cut here (13 December 2026: FEAT-52B0's card said nothing about the
+    two notes the request asked for and the builder could not write)."""
+    if not isinstance(record, Mapping):
+        return ""
+    found = record.get(NOT_DONE_KEY)
+    sentence = found.get("sentence") if isinstance(found, Mapping) else None
+    return sentence.strip() if isinstance(sentence, str) else ""
+
+
 def read_build_review_lines(
     build_id: str, feature_id: str | None = None, *, repo: str | None = None
-) -> tuple[str, str]:
-    """The card's two lines from the build review notes file: the sentence
-    about changes no review read, and the build reviewer's notes. Each is
-    ``""`` when there is nothing to say. Never raises."""
+) -> tuple[str, str, str]:
+    """The card's three lines from the build review notes file: the sentence
+    about changes no review read, the build reviewer's notes, and the
+    sentence about what is not done. Each is ``""`` when there is nothing to
+    say. Never raises."""
     record, _why_not, _other = _read_one_record(
         build_id, BUILD_REVIEW_NOTES_NAME, feature_id, repo
     )
     return (
         card_line_about_unreviewed_changes(record),
         card_line_about_the_build_review(record),
+        card_line_about_what_is_not_done(record),
     )
 
 
@@ -2166,9 +2188,10 @@ class MergeOfferService:
         # card shows the planner's notes. Off the event loop; a reader that
         # falls over leaves the card as it was.
         # Beside them in the same file, GuardKit's sentence about the changes
-        # in the offered commit that no review read (5 December 2026).
+        # in the offered commit that no review read (5 December 2026), and its
+        # sentence about what is not done (13 December 2026).
         try:
-            unreviewed, review_notes = await asyncio.wait_for(
+            unreviewed, review_notes, not_done = await asyncio.wait_for(
                 asyncio.to_thread(
                     read_build_review_lines,
                     event.build_id,
@@ -2185,7 +2208,7 @@ class MergeOfferService:
                 type(exc).__name__,
                 exc,
             )
-            unreviewed, review_notes = "", ""
+            unreviewed, review_notes, not_done = "", "", ""
 
         # WHEN PLANNING REGISTERED NO AFTER-DEPLOY CHECK (4 October 2026).
         # One sentence, read from planning's own record of the step, and
@@ -2242,6 +2265,12 @@ class MergeOfferService:
             # the not-checked line and each "Asked / Answered" pair without
             # reading a paragraph.
             lines = [" ".join(opening)]
+            # WHAT IS NOT DONE (13 December 2026): GuardKit's sentence about
+            # faults in files the builder may not change, as written and
+            # uncut, first after the opening: the request asked for something
+            # this build could not do.
+            if not_done:
+                lines.append(not_done)
             # WHAT NO REVIEW READ (5 December 2026): GuardKit's sentence, as
             # written and uncut, on its own line straight after the opening.
             if unreviewed:

@@ -1729,6 +1729,13 @@ class SqliteLifecyclePersistence:
         readers above."""
         return self._planning_plan_line(correlation_id, "plan_advice_note")
 
+    def read_planning_read_only_note(self, correlation_id: str | None) -> str | None:
+        """The plain line the planning run recorded when its plan names files
+        the project declares read-only for the builder, or ``None`` (13
+        December 2026, :mod:`forge.planning.read_only_plan`). Display only.
+        The same query and forgiveness as the readers above."""
+        return self._planning_plan_line(correlation_id, "plan_read_only_note")
+
     def _planning_plan_line(self, correlation_id: str | None, key: str) -> str | None:
         """One plain line off the latest approved ``feature-plan`` record."""
         if not correlation_id:

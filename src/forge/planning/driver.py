@@ -5569,6 +5569,21 @@ class PlanningRunDriver:
             details["reference_files"] = self._project_documents_receipt(
                 reference.files
             )
+        # FILES THE BUILDER MAY NOT CHANGE (13 December 2026): one line of fact
+        # for the build card when the plan names a file that exists under a
+        # declared protected path at the start commit. Never refuses, never raises.
+        from forge.planning.read_only_plan import PLAN_READ_ONLY_NOTE_KEY, read_only_line
+
+        read_only_note = await read_only_line(
+            self._git_runner_for(target_repo),
+            repo_path,
+            run_record["start_commit"]
+            if run_record is not None and "start_commit" in run_record.keys()
+            else None,
+            files,
+        )
+        if read_only_note:
+            details[PLAN_READ_ONLY_NOTE_KEY] = read_only_note
         unavailable_line = self._repository_unavailable_line(correlation_id)
         if unavailable_line is not None:
             # Read by the build gate (the 1 October planner fix): the card the person
