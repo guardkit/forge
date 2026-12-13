@@ -292,7 +292,14 @@ schema: 2
 # where the change adds or changes one, and reports a refused or failed call in the server's words (GuardKit cce736b1
 # and b4aa3a16, with guardkitfactory a0a9c797, which lets one shell be given named settings); its replay passed all six
 # marks on 13 December. Other pins as 2026.12.08-1.
-version: 2026.12.13-1
+# 13 December 2026: release 2026.12.13-2. A repair after the end review tells the builder which faults are in files the
+# project declares read-only for it, and such a fault is not sent to a second repair; the build's record and summary say
+# in one sentence what the end review left not done (GuardKit 4cccd1b0, 244308c9 and 592b89b0), and the merge card
+# carries that sentence; the build card says first when a plan names a file the builder may not change (Forge
+# 2826c400). Each repair round keeps its own review diffs (GuardKit 6831904f), and the model-call pass's record reads
+# its NO MODEL CALL line wherever it stands (GuardKit 717f596e). Judged without the model on 148 saved end reviews and
+# 97 saved plans on 13 December. Other pins as 2026.12.13-1.
+version: 2026.12.13-2
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -363,12 +370,12 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: 7a65b3c0e9cc8386d80cfcf1eef739bbdb92ddc1
+    commit: 2826c400da128844ef90364c2ee84cd996bd5766
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
     branch: main
-    commit: b4aa3a16a3147472f1ee48d20b9905225a10bc03
+    commit: 592b89b004c1d1a53798bb168b8cf2e2c948d979
     role: named-context
   - name: nats-core
     url: https://github.com/guardkit/nats-core.git
