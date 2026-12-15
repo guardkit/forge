@@ -299,7 +299,12 @@ schema: 2
 # 2826c400). Each repair round keeps its own review diffs (GuardKit 6831904f), and the model-call pass's record reads
 # its NO MODEL CALL line wherever it stands (GuardKit 717f596e). Judged without the model on 148 saved end reviews and
 # 97 saved plans on 13 December. Other pins as 2026.12.13-1.
-version: 2026.12.13-2
+# 15 December 2026: release 2026.12.15-1, GuardKit only. A repair after a failed whole-feature check is given the
+# model server's own reason for a refused call, and so is the owner (GuardKit a6179202); where a request names a
+# screen and a control, the end review opens the screen as a new user first meets it and presses the control with a
+# real click (GuardKit 62a87845 and 4ce21e23); and the end review is shown what the builders reported, after the
+# change (GuardKit 58daf71b and 0605b398). Each passed its replay's marks on 15 December. Other pins as 2026.12.13-2.
+version: 2026.12.15-1
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -375,7 +380,7 @@ repositories:
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
     branch: main
-    commit: 592b89b004c1d1a53798bb168b8cf2e2c948d979
+    commit: 0605b398a76786671674fbd78d05ffccf203efff
     role: named-context
   - name: nats-core
     url: https://github.com/guardkit/nats-core.git
