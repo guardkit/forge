@@ -68,6 +68,7 @@ PARENT = {
     "GUARDKIT_AUTOBUILD_PRESERVE_DEBUG": "1",
     "FLEET_MEMORY_ENABLED": "true",
     "FLEET_MEMORY_MCP_URL": "http://memory-door:31822/mcp",
+    "FACTORY_WEB_DOOR_URL": "http://web-door:31826",
     "FLEET_MEMORY_PG_DSN": "postgresql://somewhere/memory",
     "FLEET_MEMORY_EMBED_URL": "http://embed:9000",
     "FLEET_MEMORY_EMBED_MODEL": "embed",
@@ -145,8 +146,12 @@ def test_the_list_is_short() -> None:
 
     Raised from 43 to 44 on 5 December 2026 for GUARDKIT_FEATURE_CHECK_MODEL,
     the model group the product's whole-feature check calls, which must reach
-    the build or the check silently keeps the builder's thinking model."""
-    assert len(LAUNCH_SETTINGS) <= 44
+    the build or the check silently keeps the builder's thinking model.
+
+    Raised from 44 to 45 on 12 December 2026 for FACTORY_WEB_DOOR_URL, the web
+    door's address, which the builder and the end review need for their web
+    search and page tools; the door holds the search key, so no key travels."""
+    assert len(LAUNCH_SETTINGS) <= 45
 
 
 def test_the_list_names_no_language_framework_or_product() -> None:

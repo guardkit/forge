@@ -33,6 +33,11 @@ and the embedder listens on every address of the sandbox's machine, so slot 5's
 old usual pair (9000, 9001) could never be published. A preview never takes a
 fixed shared port either, so slot 5's usual pair is 9001 and 9002; every other
 slot's usual pair is 8950 + 10·*k* and 8951 + 10·*k* as before.
+
+The web door (12 December 2026) is a fourth shared service at a fixed port,
+31826: web search and public pages for the factory's agents, through a door
+that holds the search key so no sandbox does. It is far from every preview
+block, so no slot's usual pair moves.
 """
 
 from __future__ import annotations
@@ -49,6 +54,7 @@ __all__ = [
     "PreviewPortsRefused",
     "SHARED_SERVICE_PORTS",
     "SlotPorts",
+    "WEB_DOOR_PORT",
     "choose_preview_ports",
     "factory_service_ports",
     "preview_block",
@@ -74,13 +80,16 @@ PREVIEW_BASES: tuple[int, int] = (8950, 8951)
 GIT_DOOR_BASE: int = 31830
 MEMORY_DOOR_BASE: int = 31850
 
-#: The three shared services every slot sandbox reaches on the gateway, at
-#: fixed ports (the recipe's SLOT_EMBEDDER_PORT, SLOT_MODEL_DOOR_PORT and
-#: SLOT_ANSWER_PORT; a test holds them equal). No preview ever takes one.
+#: The four shared services every slot sandbox reaches on the gateway, at
+#: fixed ports (the recipe's SLOT_EMBEDDER_PORT, SLOT_MODEL_DOOR_PORT,
+#: SLOT_WEB_DOOR_PORT and SLOT_ANSWER_PORT; a test holds them equal). No
+#: preview ever takes one.
 EMBEDDER_PORT: int = 9000
 MODEL_DOOR_PORT: int = 31823
+#: The web door (12 December 2026): web search and public pages for the agents.
+WEB_DOOR_PORT: int = 31826
 ANSWER_PORT: int = 31821
-SHARED_SERVICE_PORTS: tuple[int, ...] = (EMBEDDER_PORT, MODEL_DOOR_PORT, ANSWER_PORT)
+SHARED_SERVICE_PORTS: tuple[int, ...] = (EMBEDDER_PORT, MODEL_DOOR_PORT, WEB_DOOR_PORT, ANSWER_PORT)
 
 #: The highest slot, as the recipe and rollout-sandbox take it. Nineteen keeps
 #: every Git door port (31831-31849) below the memory doors' (31851-31869);
@@ -157,7 +166,7 @@ def preview_block(slot: int) -> range:
 def factory_service_ports() -> frozenset[int]:
     """Every port the slot layout gives a factory service of any slot, slot 0's
     included: the build runner, the deploy helper and the git daemon, and the
-    two doors; and the three shared services' fixed ports
+    two doors; and the shared services' fixed ports
     (:data:`SHARED_SERVICE_PORTS`). A preview never takes one (Codex review R1,
     20 October 2026): slot 4's runner and helper are 8964 and 8965, inside
     slot 1's block, and the embedder's 9000 is the first port of slot 5's. The

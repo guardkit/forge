@@ -7,7 +7,7 @@ a cloud machine — from one set of files and one env file. It carries no
 machine's address, no home path and no checkout. One service, the model door,
 runs on the host's network, and *The model door* below says why; the Git door,
 when its profile is switched on, does the same for the same reason (*The Git
-door*); nothing else does.
+door*), and so does the web door (*The web door*); nothing else does.
 
 ## Supported first start and publisher host policy
 
@@ -82,10 +82,11 @@ two today. One description of each service, in the repository that owns it.
 | File | What it is |
 |---|---|
 | `compose.yaml` | composes Forge's two compose files and adds the bus, the one-shot that provisions it, the one-shot that says the bus is ready, the memory service's two containers, the model door, the Slack front door with its bus gateway, and the watch that says whether that door is really carrying traffic |
+| `web-door.py` | the web door: web search and public pages for the factory's agents, standard-library Python, bound read-only into the stock Python image. Behind the `web-door` profile |
 | `model-door.cfg` | the model door's settings: where it listens, the key it puts on every call, and the model router it passes calls to. Bound read-only into the door |
 | `compose.external-bus.yaml` | the overlay for **external bus mode** — the estate started against a bus that is already running and belongs to somebody else. *Whose bus is it* below says when |
 | `.env.example` | every setting name the whole estate needs, with no machine's values. Copy to `.env` |
-| `estate-pins.conf` | what the estate's own two images are built from, and the digest of the stock HAProxy image the model door runs as it is. Part of the release, never edited per machine. Not named `.env`, because this repository ignores the whole `.env` family as a secrets fence and these are pins, not secrets |
+| `estate-pins.conf` | what the estate's own two images are built from, and the digests of the stock HAProxy image the model door runs as it is and of the stock Python image the web door runs. Part of the release, never edited per machine. Not named `.env`, because this repository ignores the whole `.env` family as a secrets fence and these are pins, not secrets |
 | `build-estate-images.sh` | builds those two images, and fills the volume holding the bus's own config, from the bus repository at its pinned commit |
 | `provisioner/Dockerfile` | the small tool image the estate's own scripts run in: the NATS project's tool image plus `bash`, carrying the read-only bus comparison and the gateway watch |
 | `provisioner/compare-bus-with-definitions.sh` | that comparison. It reads a bus's own monitoring route and the pinned definitions and compares them field by field. It never writes to a bus |
@@ -521,6 +522,52 @@ at `FLEET_MEMORY_PORT` is for this machine's own tools. The machine's guard
 must admit only the sandbox's machine to `FLEET_MEMORY_SANDBOX_PORT`, and no
 longer admit it to `FLEET_MEMORY_PORT`. In a sandbox, `FLEET_MEMORY_MCP_URL` is
 `http://<gateway address>:<FLEET_MEMORY_SANDBOX_PORT>/mcp`.
+
+## The web door
+
+**What it is.** `web-door` gives the factory's agents (the planner, the
+builder and the end review) web search and public page reading without a
+search key in any sandbox (12 December 2026). It is `web-door.py`, beside this
+file: standard-library Python run in the stock Python image, at the gateway
+address. It asks the search provider with its own key and returns only titles,
+addresses and snippets; it reads one public page at a time as plain text, and
+refuses private, loopback and factory addresses, other ports than 80 and 443,
+and anything that is not text. The script's header says the whole contract.
+
+**What it needs.**
+
+- `web-door` added to `COMPOSE_PROFILES` in the env file. It is off until then,
+  as the Git door is.
+- `WEB_DOOR_PORT` in the env file (31826 in the example), one port shared by
+  every sandbox, like the model door's. The door listens on
+  `FACTORY_GATEWAY_ADDRESS` and that port only, and refuses every spelling of
+  "every address".
+- `FACTORY_WEB_DOOR_IMAGE`, the pinned Python image, which must agree with
+  `estate-pins.conf`.
+- Optionally the search key, `WEB_DOOR_SEARCH_KEY`. It is a secret: keep it in
+  the estate's encrypted secrets file and pass it in the way `SANDBOX_MODEL_KEY`
+  is, so Compose hands it to the door as a file under `/run/secrets` and
+  `docker inspect` does not show it. The env file must still define the name
+  (the example's `WEB_DOOR_SEARCH_KEY=` line), or Compose refuses to start the
+  door. Without a key the door still reads pages and answers every search with
+  "search is not configured".
+
+**The machine's guard** must admit only the sandbox's machine to
+`WEB_DOOR_PORT`, as it does for the model door's port.
+
+**In a sandbox,** `FACTORY_WEB_DOOR_URL` is
+`http://<gateway address>:<WEB_DOOR_PORT>`, and the sandbox's network list
+allows that address and port: a project's own sandbox always gets the fixed
+31826 rule, and the shared sandbox gets it when its env file names
+`WEB_DOOR_PORT`. Leave `FACTORY_WEB_DOOR_URL` empty while the profile is off.
+
+**What it does not do.** It cannot tell an agent from other code: anything in
+a sandbox, the product's own code and its packages included, can use it, as
+they can use the model door. So it allows at most `WEB_DOOR_SEARCHES_PER_DAY`
+searches a UTC day (300 when empty), and it logs every request, with the page
+address or search words asked for, to its own output (`docker compose logs
+web-door`). It runs as `nobody`, with every capability dropped and no way to
+gain one; it is not marked read-only, for the model door's reason.
 
 ## The Slack front door, and the bus gateway
 

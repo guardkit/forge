@@ -5,7 +5,7 @@ Design: one-sandbox-per-project (17 October 2026), sections 2.1 and 2.2.
 * ``deploy_templates/sandbox-deploy.sh`` with ``SANDBOX_SLOT`` makes a
   project's own sandbox: its own clone, no factory source mounts, the slot's
   ports, 4 GiB / 2 processors by default, its own receipts folder mounted at
-  runtime, and network rules naming only its own two doors and the three
+  runtime, and network rules naming only its own two doors and the four
   shared services on the gateway (never the bus or the model router).
 * Without ``SANDBOX_SLOT`` nothing changes (the other wrapper tests hold that).
 * ``deploy/compose/sandbox-runner/run.sh`` mounts the receipts folder again
@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 
 import forge.cli.deploy_templates as templates
-from forge.config.sandbox_slots import ANSWER_PORT, EMBEDDER_PORT, MODEL_DOOR_PORT, slot_ports
+from forge.config.sandbox_slots import ANSWER_PORT, EMBEDDER_PORT, MODEL_DOOR_PORT, WEB_DOOR_PORT, slot_ports
 
 TEMPLATES = Path(templates.__file__).resolve().parent
 ROOT = Path(__file__).resolve().parents[3]
@@ -201,6 +201,7 @@ class TestAProjectsOwnSandbox:
         text = (TEMPLATES / "sandbox-deploy.sh").read_text()
         for setting, port in (("SLOT_EMBEDDER_PORT", EMBEDDER_PORT),
                               ("SLOT_MODEL_DOOR_PORT", MODEL_DOOR_PORT),
+                              ("SLOT_WEB_DOOR_PORT", WEB_DOOR_PORT),
                               ("SLOT_ANSWER_PORT", ANSWER_PORT)):
             assert f"\n{setting}={port}\n" in text
 
@@ -239,14 +240,36 @@ class TestAProjectsOwnSandbox:
         assert allowed == [
             "policy allow network --sandbox a-private-project "
             "deb.debian.org,pypi.org,github.com:443,"
-            f"{GATEWAY}:31831,{GATEWAY}:31851,{GATEWAY}:31823,{GATEWAY}:31821,{GATEWAY}:9000,"
+            f"{GATEWAY}:31831,{GATEWAY}:31851,{GATEWAY}:31823,{GATEWAY}:31826,{GATEWAY}:31821,{GATEWAY}:9000,"
             "api.osv.dev:443,api.deps.dev:443"
         ]
         rules = allowed[0].rsplit(" ", 1)[1].split(",")
         gateway_rules = [r for r in rules if r.startswith(GATEWAY + ":")]
         assert sorted(gateway_rules) == sorted(
-            [f"{GATEWAY}:{p}" for p in (31831, 31851, 31823, 31821, 9000)])
+            [f"{GATEWAY}:{p}" for p in (31831, 31851, 31823, 31826, 31821, 9000)])
         assert not any(r.endswith((":4222", ":4000")) for r in rules)
+
+    @pytest.mark.parametrize("slot", [1, 7, 19])
+    def test_every_slot_gets_the_one_shared_web_door_rule(self, slot_repo, tmp_path, slot):
+        """12 December 2026: the web door (web search and public pages for the
+        agents) is one shared port, 31826, beside the model door's, for every
+        slot sandbox, once, and its own project rules may still not name the
+        gateway."""
+        result, sbx, _ = _drive(slot_repo, tmp_path, "prepare", SANDBOX_SLOT=str(slot))
+        assert result.returncode == 0, result.stdout + result.stderr
+        allowed = [line for line in sbx if line.startswith("policy allow ")]
+        rules = allowed[0].rsplit(" ", 1)[1].split(",")
+        assert rules.count(f"{GATEWAY}:31826") == 1
+        assert rules.index(f"{GATEWAY}:31826") == rules.index(f"{GATEWAY}:31823") + 1
+        refused, sbx, other = _drive(slot_repo, tmp_path, "prepare", SANDBOX_SLOT=str(slot),
+                                     SANDBOX_ALLOW_NETWORK=f"pypi.org,{GATEWAY}:31826")
+        assert refused.returncode == 2 and "names the gateway" in refused.stdout
+
+    def test_a_preview_never_takes_the_web_door_port(self):
+        """The recipe's service ports include the web door's, as forge's do."""
+        text = (TEMPLATES / "sandbox-deploy.sh").read_text()
+        body = text.split("\nis_a_service_port() {\n", 1)[1].split("\n}\n", 1)[0]
+        assert '"${SLOT_WEB_DOOR_PORT}"' in body
 
     @pytest.mark.parametrize("project_rules", [
         "deb.debian.org,pypi.org,github.com:443",
@@ -256,8 +279,9 @@ class TestAProjectsOwnSandbox:
     def test_the_security_check_rules_are_added_once_after_the_doors(self, slot_repo, tmp_path, project_rules):
         """19 October 2026: the factory's per-change security check (GuardKit
         security_check.py) reaches api.osv.dev and api.deps.dev, so a slot
-        sandbox always gets both, once each, after its five unchanged door
-        rules, host:port only and no wildcard."""
+        sandbox always gets both, once each, after its six door rules (five
+        until the web door's, 12 December 2026), host:port only and no
+        wildcard."""
         result, sbx, _ = _drive(slot_repo, tmp_path, "prepare", SANDBOX_ALLOW_NETWORK=project_rules)
         assert result.returncode == 0, result.stdout + result.stderr
         allowed = [line for line in sbx if line.startswith("policy allow ")]
@@ -266,8 +290,8 @@ class TestAProjectsOwnSandbox:
         check = ["api.osv.dev:443", "api.deps.dev:443"]
         assert rules[-2:] == check
         assert all(rules.count(r) == 1 for r in check)
-        assert rules[-7:-2] == [f"{GATEWAY}:{p}" for p in (31831, 31851, 31823, 31821, 9000)]
-        assert rules[:-7] == [r for r in project_rules.split(",") if r not in check]
+        assert rules[-8:-2] == [f"{GATEWAY}:{p}" for p in (31831, 31851, 31823, 31826, 31821, 9000)]
+        assert rules[:-8] == [r for r in project_rules.split(",") if r not in check]
         assert not any("*" in r or "/" in r for r in rules)
 
     def test_the_template_names_the_security_check_rules_once(self):
@@ -304,6 +328,11 @@ class TestAProjectsOwnSandbox:
         ({"SANDBOX_ANSWER_PORT": "31822"}, "fixed at 31821"),
         ({"SANDBOX_EMBEDDER_PORT": "31852"}, "fixed at 9000"),
         ({"SANDBOX_MODEL_DOOR_PORT": "31900"}, "fixed at 31823"),
+        # The web door (12 December 2026): fixed like the model door.
+        ({"SANDBOX_WEB_DOOR_PORT": "31823"}, "fixed at 31826"),
+        ({"SANDBOX_WEB_DOOR_PORT": "4000"}, "fixed at 31826"),
+        ({"SANDBOX_WEB_DOOR_PORT": "31845"}, "fixed at 31826"),
+        ({"SANDBOX_WEB_DOOR_PORT": "door"}, "fixed at 31826"),
         ({"SANDBOX_ALLOW_NETWORK": "pypi.org,mirror.example.test:31845"}, "another project's Git door or memory door"),
         ({"SANDBOX_ALLOW_NETWORK": "pypi.org,mirror.example.test:4000"}, "the bus's or the model router's"),
     ])
@@ -317,11 +346,12 @@ class TestAProjectsOwnSandbox:
 
     def test_naming_the_fixed_value_itself_is_accepted(self, slot_repo, tmp_path):
         result, sbx, _ = _drive(slot_repo, tmp_path, "prepare", SANDBOX_MODEL_DOOR_PORT="31823",
+                                SANDBOX_WEB_DOOR_PORT="31826",
                                 SANDBOX_ANSWER_PORT="31821", SANDBOX_EMBEDDER_PORT="9000")
         assert result.returncode == 0, result.stdout + result.stderr
         allowed = [line for line in sbx if line.startswith("policy allow ")][0]
         gateway = sorted(r for r in allowed.rsplit(" ", 1)[1].split(",") if r.startswith(GATEWAY + ":"))
-        assert gateway == sorted(f"{GATEWAY}:{p}" for p in (31831, 31851, 31823, 31821, 9000))
+        assert gateway == sorted(f"{GATEWAY}:{p}" for p in (31831, 31851, 31823, 31826, 31821, 9000))
         assert not any(r.endswith((":31822", ":31824")) for r in gateway)
 
     def test_the_receipts_are_mounted_at_runtime_and_checked(self, slot_repo, tmp_path):

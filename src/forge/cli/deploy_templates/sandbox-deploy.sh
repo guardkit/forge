@@ -118,13 +118,13 @@
 #                      to a sandbox made (or made again) afterwards.
 #     Slot 0 is the shared sandbox's block (api-test-deploy), which is not
 #     made by this shape; a slot sandbox is 1 or more;
-#   - may reach only its own two doors and the three shared services on the
+#   - may reach only its own two doors and the four shared services on the
 #     gateway: its Git door at (31830 + k), its memory door at (31850 + k), the
-#     model door, the answer service and the embedder. Never the bus or the
-#     model router. The project's own rules (package sources, github.com:443)
-#     come from SANDBOX_ALLOW_NETWORK as before, and a rule there that names
-#     the gateway address, or the bus's or the router's port, is refused: the
-#     doors come from the slot and from nothing else;
+#     model door, the web door, the answer service and the embedder. Never
+#     the bus or the model router. The project's own rules (package sources,
+#     github.com:443) come from SANDBOX_ALLOW_NETWORK as before, and a rule
+#     there that names the gateway address, or the bus's or the router's
+#     port, is refused: the doors come from the slot and from nothing else;
 #   - is always allowed api.osv.dev:443 and api.deps.dev:443, the two
 #     read-only services the factory's own per-change security check looks
 #     dependencies up on (FACTORY_CHECK_RULES below; never a project's rule);
@@ -157,10 +157,12 @@
 #                            when forge chose other than the slot's usual pair
 #                            (the preview_ports register-repo recorded); both
 #                            must be in the slot's block and no service's
-#   The three shared services are FIXED for a slot sandbox (Codex R2): the
-#   model door 31823, the answer service 31821 and the embedder 9000.
-#   SANDBOX_MODEL_DOOR_PORT, SANDBOX_ANSWER_PORT and SANDBOX_EMBEDDER_PORT
-#   may be set only to those same numbers; any other value is refused.
+#   The four shared services are FIXED for a slot sandbox (Codex R2): the
+#   model door 31823, the web door 31826 (web search and public pages for the
+#   factory's agents, 12 December 2026), the answer service 31821 and the
+#   embedder 9000. SANDBOX_MODEL_DOOR_PORT, SANDBOX_WEB_DOOR_PORT,
+#   SANDBOX_ANSWER_PORT and SANDBOX_EMBEDDER_PORT may be set only to those
+#   same numbers; any other value is refused.
 #   SANDBOX_REPO_ROOT        the checkout the clone is made from, when this file
 #                            is run from somewhere other than its deploy/
 #                            folder (default: the folder above this file)
@@ -248,6 +250,9 @@ SANDBOX_GATEWAY_ADDRESS="${SANDBOX_GATEWAY_ADDRESS:-}"
 # The shared services a slot sandbox reaches, fixed: no sandbox chooses its own
 # (Codex R2, round 2).
 SLOT_MODEL_DOOR_PORT=31823
+# The web door (12 December 2026): one shared port like the model door's. It
+# holds the search key, so the sandbox holds none.
+SLOT_WEB_DOOR_PORT=31826
 SLOT_ANSWER_PORT=31821
 SLOT_EMBEDDER_PORT=9000
 # The two memory ports a slot sandbox may never name on the gateway: the full
@@ -291,7 +296,7 @@ is_a_slot_sandbox() { [[ -n "${SANDBOX_SLOT}" ]]; }
 # factory_service_ports() is the same set.
 is_a_service_port() {
   local port="$1" k
-  for k in "${SLOT_EMBEDDER_PORT}" "${SLOT_MODEL_DOOR_PORT}" "${SLOT_ANSWER_PORT}"; do
+  for k in "${SLOT_EMBEDDER_PORT}" "${SLOT_MODEL_DOOR_PORT}" "${SLOT_WEB_DOOR_PORT}" "${SLOT_ANSWER_PORT}"; do
     ((port == k)) && return 0
   done
   for ((k = 0; k <= SLOT_MAX; k++)); do
@@ -345,7 +350,7 @@ if is_a_slot_sandbox; then
     log "FATAL: a slot sandbox reaches its doors at SANDBOX_GATEWAY_ADDRESS, which must be an IPv4 address (not loopback); it is '${SANDBOX_GATEWAY_ADDRESS}'. Refusing to deploy."
     exit 2
   fi
-  for pair in SANDBOX_MODEL_DOOR_PORT:SLOT_MODEL_DOOR_PORT SANDBOX_ANSWER_PORT:SLOT_ANSWER_PORT SANDBOX_EMBEDDER_PORT:SLOT_EMBEDDER_PORT; do
+  for pair in SANDBOX_MODEL_DOOR_PORT:SLOT_MODEL_DOOR_PORT SANDBOX_WEB_DOOR_PORT:SLOT_WEB_DOOR_PORT SANDBOX_ANSWER_PORT:SLOT_ANSWER_PORT SANDBOX_EMBEDDER_PORT:SLOT_EMBEDDER_PORT; do
     setting="${pair%%:*}"
     fixed="${pair#*:}"
     if [[ -n "${!setting:-}" && "${!setting}" != "${!fixed}" ]]; then
@@ -402,11 +407,12 @@ if is_a_slot_sandbox; then
   for port in "${slot_previews[@]}"; do
     SLOT_PUBLISHES+=("127.0.0.1:${port}:${port}")
   done
-  # Its own two doors, then the three shared services, all on the gateway.
+  # Its own two doors, then the four shared services, all on the gateway.
   SLOT_DOOR_RULES=(
     "${SANDBOX_GATEWAY_ADDRESS}:$((SLOT_GIT_DOOR_BASE + 10#${SANDBOX_SLOT}))"
     "${SANDBOX_GATEWAY_ADDRESS}:$((SLOT_MEMORY_DOOR_BASE + 10#${SANDBOX_SLOT}))"
     "${SANDBOX_GATEWAY_ADDRESS}:${SLOT_MODEL_DOOR_PORT}"
+    "${SANDBOX_GATEWAY_ADDRESS}:${SLOT_WEB_DOOR_PORT}"
     "${SANDBOX_GATEWAY_ADDRESS}:${SLOT_ANSWER_PORT}"
     "${SANDBOX_GATEWAY_ADDRESS}:${SLOT_EMBEDDER_PORT}"
   )
@@ -460,7 +466,7 @@ if is_a_slot_sandbox; then
   # generated rules as well as the project's, so a shared-service port set to
   # the bus's, the router's or another project's door is refused too. No rule
   # may name the bus or the router, or a port in the two project-door ranges
-  # other than this slot's own two, and the five gateway rules must be five
+  # other than this slot's own two, and the six gateway rules must be six
   # different ports.
   own_git_door=$((SLOT_GIT_DOOR_BASE + 10#${SANDBOX_SLOT}))
   own_memory_door=$((SLOT_MEMORY_DOOR_BASE + 10#${SANDBOX_SLOT}))
@@ -490,7 +496,7 @@ if is_a_slot_sandbox; then
   done
   gateway_ports="$(printf '%s\n' "${SLOT_DOOR_RULES[@]##*:}" | sort -u | wc -l)"
   if ((gateway_ports != ${#SLOT_DOOR_RULES[@]})); then
-    log "FATAL: two of the doors for ${SANDBOX_NAME} would share a port (${SLOT_DOOR_RULES[*]}). Give the model door, the answer service and the embedder ports of their own. Refusing to deploy."
+    log "FATAL: two of the doors for ${SANDBOX_NAME} would share a port (${SLOT_DOOR_RULES[*]}). Give the model door, the web door, the answer service and the embedder ports of their own. Refusing to deploy."
     exit 2
   fi
 elif [[ -n "${SANDBOX_PREVIEW_PORTS}" ]]; then

@@ -982,6 +982,71 @@ services:
           create_host_path: false
 
   # -------------------------------------------------------------------------
+  # THE WEB DOOR (12 December 2026) — web search and public pages for the
+  # factory's agents, without a search key in any sandbox. Design: ai-transition
+  # docs/designs/web-tools-and-sandbox-reach-2026-12-12.md.
+  #
+  # The agents in a build sandbox (the planner, the builder and the end
+  # review) have two tools, web_search and fetch_page, that call this door at
+  # the gateway address. It asks the search provider with its own key, reads
+  # one public page at a time as text, refuses every private, loopback and
+  # factory address, caps searches a day, and logs one line per request with
+  # the address or search words asked for. web-door.py, beside this file,
+  # bound read-only, says the whole contract in its header.
+  #
+  # ITS ONE INPUT IS THE SEARCH KEY, WEB_DOOR_SEARCH_KEY: a secret FILE, read
+  # from the environment the command was run in, as the model door's key is.
+  # It is in no declared setting, so 'docker inspect' does not show it, and in
+  # no file in this bundle. It is OPTIONAL: the env file defines the name
+  # empty, so with no key the door still starts, reads pages, and answers
+  # every search with "search is not configured".
+  #
+  # IT IS BEHIND A PROFILE, 'web-door', so 'docker compose up' leaves it alone
+  # until a machine adds 'web-door' to COMPOSE_PROFILES in its env file, as
+  # the Git door is. Its image and port use ':-' rather than ':?' for the Git
+  # door's reason: a ':?' stops the WHOLE file rendering even while the
+  # profile is off. Without them the door does not start: no image, or a
+  # listening address with no port, which web-door.py refuses.
+  #
+  # The rest is the model door's: the host's network (it binds only the
+  # gateway address and its own port, and the machine's guard admits only the
+  # sandbox's machine to it), a stock image pinned by digest (the Python image,
+  # since the door is standard-library Python), every capability dropped and
+  # no way to gain one, and not read-only, because Compose cannot copy a
+  # secret read from the environment into a read-only service. The Python
+  # image runs as root by default, so this one runs as 'nobody' instead.
+  # -------------------------------------------------------------------------
+  web-door:
+    profiles: ["web-door"]
+    image: ${FACTORY_WEB_DOOR_IMAGE:-}
+    restart: unless-stopped
+    network_mode: host
+    user: "65534:65534"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command: ["python3", "-I", "/usr/local/etc/web-door/web-door.py"]
+    environment:
+      # Where it listens: BUILT from the gateway address and the door's port,
+      # as the model door's is. web-door.py parses it again and refuses
+      # anything but one specific address and a port.
+      WEB_DOOR_BIND: ${FACTORY_GATEWAY_ADDRESS:?name this machine's factory gateway address in the env file}:${WEB_DOOR_PORT:-}
+      WEB_DOOR_SEARCH_KEY_FILE: /run/secrets/web_door_search_key
+      # Empty means the door's own default (300 a UTC day).
+      WEB_DOOR_SEARCHES_PER_DAY: ${WEB_DOOR_SEARCHES_PER_DAY:-}
+    secrets:
+      - source: web-door-search-key
+        target: web_door_search_key
+    volumes:
+      - type: bind
+        source: ./web-door.py
+        target: /usr/local/etc/web-door/web-door.py
+        read_only: true
+        bind:
+          create_host_path: false
+
+  # -------------------------------------------------------------------------
   # THE MEMORY RELAY — it listens on the bus and writes what it hears into the
   # store. It PUBLISHES NOTHING: nothing outside the estate ever calls it, so
   # it has no port, and a sandbox cannot reach it at all.
@@ -1858,6 +1923,17 @@ secrets:
   # enters a project's sandbox.
   git-door-token:
     environment: GIT_DOOR_TOKEN
+
+  # THE WEB DOOR'S SEARCH KEY (12 December 2026). The search provider's key,
+  # read from the environment the command was run in and handed to the web
+  # door as a file, as the model door's key is. Only the door, behind its
+  # 'web-door' profile, asks for it; it never enters a project's sandbox. The
+  # env file defines WEB_DOOR_SEARCH_KEY empty (.env.example), so a door
+  # started without a key in the start's environment gets an empty file and
+  # answers search with "not configured"; the start's own environment, which
+  # carries the real key, takes precedence over the env file.
+  web-door-search-key:
+    environment: WEB_DOOR_SEARCH_KEY
 
   # THE FRONT DOOR'S TWO SLACK CREDENTIALS, added 25 September 2026.
   #

@@ -6399,7 +6399,10 @@ def planner_container_settings(
     ``LLM_BASE_URL`` is this helper's ``OPENAI_BASE_URL`` (the model door) and
     ``FLEET_MEMORY_MCP_URL`` its own memory door. The code root and memory are
     given only to the steps that read the project; memory is on only when the
-    step names the project's memory.
+    step names the project's memory. The web door's address,
+    ``FACTORY_WEB_DOOR_URL`` (12 December 2026: web search and public pages),
+    goes with the code root, to the steps that read the project, when this
+    helper has one; it is an address, and the door holds the search key.
     """
     settings = {**PLANNER_SHARED_SETTINGS, **PLANNER_ROLE_SETTINGS[role]}
     model_door = str(env.get("OPENAI_BASE_URL") or "").strip()
@@ -6410,6 +6413,9 @@ def planner_container_settings(
         settings[PLANNER_WRITER_THINKING_ENV] = thinking
     if with_copy:
         settings["SPECIALIST_CODE_ROOT"] = PLANNER_CODE_ROOT
+        web_door = str(env.get("FACTORY_WEB_DOOR_URL") or "").strip()
+        if web_door:
+            settings["FACTORY_WEB_DOOR_URL"] = web_door
         memory_door = str(env.get("FLEET_MEMORY_MCP_URL") or "").strip()
         if memory_project and memory_door:
             settings["FLEET_MEMORY_ENABLED"] = "true"

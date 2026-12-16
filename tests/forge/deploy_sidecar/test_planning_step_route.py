@@ -390,6 +390,37 @@ class TestThePlanStep:
         assert off["FLEET_MEMORY_ENABLED"] == "false"
         assert "SPECIALIST_MEMORY_PROJECT" not in off
 
+    def test_the_web_door_address_goes_only_with_the_copy(self) -> None:
+        """12 December 2026: the planner's web search and page tools reach the
+        web door at the address this helper holds. It goes to the steps that
+        read the project, as the memory door's does, and only when set."""
+        door = "http://192.0.2.10:31826"
+        reading = planner_container_settings(
+            role="architect", with_copy=True, memory_project=None,
+            env={"FACTORY_WEB_DOOR_URL": door},
+        )
+        greenfield = planner_container_settings(
+            role="product-owner", with_copy=False, memory_project=None,
+            env={"FACTORY_WEB_DOOR_URL": door},
+        )
+        unset = planner_container_settings(
+            role="architect", with_copy=True, memory_project=None, env={}
+        )
+        assert reading["FACTORY_WEB_DOOR_URL"] == door
+        assert "FACTORY_WEB_DOOR_URL" not in greenfield
+        assert "FACTORY_WEB_DOOR_URL" not in unset
+
+    def test_the_planner_container_is_given_the_web_door_address(
+        self, config, clone, first_commit
+    ) -> None:
+        client = _FakeClient()
+        status, body = _run(
+            config, _body("feature_plan", first_commit), client,
+            env=_helper_env(FACTORY_WEB_DOOR_URL="http://192.0.2.10:31826"),
+        )
+        assert status == 200, body
+        assert client.env_file["FACTORY_WEB_DOOR_URL"] == "http://192.0.2.10:31826"
+
     def test_the_spec_step_runs_as_the_product_owner(
         self, config, clone, first_commit
     ) -> None:

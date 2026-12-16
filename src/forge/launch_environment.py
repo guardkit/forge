@@ -249,6 +249,13 @@ LAUNCH_SETTINGS: tuple[tuple[str, str], ...] = (
         "build is given",
     ),
     (
+        "FACTORY_WEB_DOOR_URL",
+        "the web door's address (12 December 2026): web search and public "
+        "pages for the builder and the end review, through a door at the "
+        "gateway that holds the search key, so no key is handed in. Unset, "
+        "the agents have no web tools",
+    ),
+    (
         "GUARDKIT_LOCAL_SEAT_HOSTS",
         "the extra host names the build system's local-models-only fence "
         "accepts as a local seat (1 November 2026); the sandbox's settings "
