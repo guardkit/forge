@@ -158,7 +158,7 @@ def test_slots_one_to_four_keep_exactly_the_preview_ports_they_had():
 def test_a_preview_never_takes_a_shared_service_s_fixed_port():
     """The embedder listens on 9000 on every address of the sandbox's machine,
     and 9000 is 8950 + 10 * 5, so slot 5's usual pair is 9001 and 9002."""
-    assert set(SHARED_SERVICE_PORTS) == {9000, 31821, 31823}
+    assert set(SHARED_SERVICE_PORTS) == {9000, 31821, 31823, 31826}
     assert set(SHARED_SERVICE_PORTS) <= factory_service_ports()
     assert slot_ports(5).previews == (9001, 9002)
     assert choose_preview_ports(5, set()) == (9001, 9002)
@@ -448,3 +448,14 @@ def test_the_card_s_address_is_limited_in_length():
     long = "Bind for [" + "deadbeef" * 8 + "]:1 failed: port is already allocated"
     assert known_step_failure(long) is None
     assert "on [::]" in known_step_failure("Bind for [::]:8960 failed: port is already allocated")
+
+
+def test_the_web_door_port_moved_no_slot_s_preview_pair():
+    """12 December 2026: the web door's fixed port, 31826, is a shared
+    service's (no preview takes it) and lies outside every preview block, so
+    every slot's usual pair is what it was."""
+    assert 31826 in factory_service_ports()
+    assert all(31826 not in preview_block(slot) for slot in range(1, 20))
+    assert slot_ports(5).previews == (9001, 9002)
+    for slot in (*range(1, 5), *range(6, 20)):
+        assert slot_ports(slot).previews == (8950 + 10 * slot, 8951 + 10 * slot)

@@ -520,6 +520,61 @@ def test_bad_git_door_route_refuses_before_anything_is_written(inventory,monkeyp
     assert {p:p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}==before
 
 
+def test_without_a_web_door_port_the_rules_are_todays(inventory,monkeypatch):
+    """12 December 2026: no WEB_DOOR_PORT in the env file, no web door rule,
+    and the receipt says so."""
+    config,path,args=inventory
+    b=Boundary(config,monkeypatch)
+    assert m.main(args)==0
+    allowed=next(x for x in b.argv() if x[:4]==['sbx','policy','allow','network'])[-1].split(',')
+    assert not any(x.endswith(':31826') for x in allowed)
+    receipt=json.loads((Path(config['sandbox']['evidence_dir'])/'sandbox-installed.json').read_text())
+    assert receipt['web_door_rule'] is None
+
+
+def test_the_shared_sandbox_gets_the_web_door_rule_once_and_the_receipt_records_it(inventory,monkeypatch):
+    """12 December 2026: the web door (web search and public pages for the
+    agents) is one shared gateway port, given to the shared sandbox beside the
+    model door's when the env file names it."""
+    config,path,args=inventory;edit_env(config,{'WEB_DOOR_PORT':'31826'})
+    b=Boundary(config,monkeypatch)
+    assert m.main(args)==0
+    import yaml
+    rules=yaml.safe_load(Path(config['sandbox']['profile_source']).read_text())['sandbox']['allow_network']
+    assert rules.count('192.0.2.10:31826')==1
+    allowed=next(x for x in b.argv() if x[:4]==['sbx','policy','allow','network'])[-1].split(',')
+    assert allowed==rules and allowed[-2:]==CHECK_RULES
+    assert [x for x in allowed if x.startswith('192.0.2.10')]==['192.0.2.10:8900','192.0.2.10:30824','192.0.2.10:30823','192.0.2.10:31826']
+    receipt=json.loads((Path(config['sandbox']['evidence_dir'])/'sandbox-installed.json').read_text())
+    assert receipt['web_door_rule']=='192.0.2.10:31826'
+
+
+def test_the_plan_names_the_web_door_when_it_is_set(inventory):
+    config,path,args=inventory;edit_env(config,{'WEB_DOOR_PORT':'31826'})
+    result=subprocess.run([sys.executable,str(SCRIPT),*args,'--plan'],capture_output=True,text=True,env={'PATH':'/does-not-exist'})
+    assert result.returncode==0,result.stderr
+    assert 'model door 192.0.2.10:30823, web door 192.0.2.10:31826' in result.stdout
+
+
+@pytest.mark.parametrize('change,message',[
+    ({'WEB_DOOR_PORT':'door'},'WEB_DOOR_PORT is not a port number'),
+    ({'WEB_DOOR_PORT':'0'},'WEB_DOOR_PORT is not a port number'),
+    ({'WEB_DOOR_PORT':'65536'},'WEB_DOOR_PORT is not a port number'),
+    ({'WEB_DOOR_PORT':'192.0.2.10:31826'},'WEB_DOOR_PORT is not a port number'),
+    ({'WEB_DOOR_PORT':'8900'},"WEB_DOOR_PORT equals the answer-service, memory, model door or Git door's port"),
+    ({'WEB_DOOR_PORT':'30824'},"WEB_DOOR_PORT equals the answer-service, memory, model door or Git door's port"),
+    ({'WEB_DOOR_PORT':'30823'},"WEB_DOOR_PORT equals the answer-service, memory, model door or Git door's port"),
+    ({'WEB_DOOR_PORT':'30822'},"WEB_DOOR_PORT equals the answer-service, memory, model door or Git door's port"),
+])
+def test_bad_web_door_route_refuses_before_anything_is_written(inventory,monkeypatch,capsys,tmp_path,change,message):
+    config,path,args=inventory;edit_env(config,change)
+    monkeypatch.setattr(m.subprocess,'run',lambda *a,**k:pytest.fail('external call before route validation'))
+    before={p:p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}
+    assert m.main(args)==2
+    assert message in capsys.readouterr().err
+    assert {p:p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}==before
+
+
 CHECK_RULES=['api.osv.dev:443','api.deps.dev:443']
 
 
@@ -1045,6 +1100,46 @@ def test_a_slot_profile_rule_for_another_door_the_bus_or_the_router_refuses(inve
     assert words in capsys.readouterr().err
     assert not b.files
     assert not any(x[:2] == ['sbx', 'stop'] for x in b.argv())
+
+
+def test_a_slot_sandbox_gets_the_fixed_web_door_rule(inventory, monkeypatch):
+    """12 December 2026: a slot sandbox reaches the shared web door at the
+    fixed 31826, beside the model door, and the slot check accepts it."""
+    config, path, args = inventory
+    make_slot(config, path)
+    edit_env(config, {'WEB_DOOR_PORT': '31826'})
+    b = Boundary(config, monkeypatch)
+    assert m.main(args) == 0
+    allowed = next(x for x in b.argv() if x[:4] == ['sbx', 'policy', 'allow', 'network'])[-1].split(',')
+    assert sorted(x for x in allowed if x.startswith('192.0.2.10')) == sorted(
+        ['192.0.2.10:31821', '192.0.2.10:31851', '192.0.2.10:31823', '192.0.2.10:31831', '192.0.2.10:31826'])
+    assert allowed.count('192.0.2.10:31826') == 1
+
+
+@pytest.mark.parametrize('port', ['31823', '31827', '30826', '4000'])
+def test_a_slot_s_web_door_port_is_fixed(inventory, monkeypatch, capsys, port):
+    config, path, args = inventory
+    make_slot(config, path)
+    edit_env(config, {'WEB_DOOR_PORT': port})
+    b = Boundary(config, monkeypatch)
+    assert m.main(args) == 2
+    error = capsys.readouterr().err
+    assert 'set WEB_DOOR_PORT=31826' in error or "WEB_DOOR_PORT equals" in error
+    assert not b.files
+    assert not any(x[:2] == ['sbx', 'stop'] for x in b.argv())
+
+
+def test_a_slot_without_the_web_door_may_not_name_its_port(inventory, monkeypatch, capsys):
+    """Unset WEB_DOOR_PORT is the rollout of before: the gateway's 31826 is
+    then not one of the slot's doors, so a profile naming it is refused."""
+    config, path, args = inventory
+    make_slot(config, path)
+    source = Path(config['sandbox']['profile_source'])
+    source.write_text(source.read_text().replace('["example.test:443"]', '["example.test:443", "192.0.2.10:31826"]'))
+    b = Boundary(config, monkeypatch)
+    assert m.main(args) == 2
+    assert 'not one of its own doors' in capsys.readouterr().err
+    assert not b.files
 
 
 def test_a_slot_may_reach_the_embedder_its_memory_names(inventory, monkeypatch):

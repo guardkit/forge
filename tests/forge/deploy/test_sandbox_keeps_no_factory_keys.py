@@ -202,6 +202,21 @@ def test_the_memory_door_address_reaches_both(sandbox):
         assert "192.0.2.1:31824" not in call
 
 
+def test_the_web_door_address_reaches_both(sandbox):
+    """12 December 2026. The web door's address (web search and public pages
+    for the agents) is handed to both containers by name, like the memory
+    door's. It is an address and no credential: the door holds the search key,
+    and the start's refusal of credential-shaped names does not trip on it."""
+    assert "FACTORY_WEB_DOOR_URL" in _the_factory_list()
+    assert not _credential_shaped("FACTORY_WEB_DOOR_URL")
+    helper, runner = _the_two_starts(
+        sandbox, FACTORY_WEB_DOOR_URL="http://192.0.2.1:31826"
+    )
+    for call in (helper, runner):
+        assert "--env FACTORY_WEB_DOOR_URL" in call, call
+        assert "192.0.2.1:31826" not in call
+
+
 def test_the_stamp_check_uses_the_shared_model_address(sandbox):
     """Test 6c. The stamp check's own model address is no longer handed in,
     so a value left pointing past the model door cannot bypass it: the check
@@ -325,6 +340,7 @@ def test_the_example_lists_hand_no_credential_in(path):
     shaped = [n for n in names if _credential_shaped(n) and n != THE_ONE_EXCUSED_NAME]
     assert not shaped, shaped
     assert "FLEET_MEMORY_MCP_URL" in names
+    assert "FACTORY_WEB_DOOR_URL" in names
 
 
 # ---------------------------------------------------------------------------
@@ -421,6 +437,16 @@ def test_the_model_door_listens_only_on_the_gateway_address(estate):
 # ---------------------------------------------------------------------------
 # The build's own launch list
 # ---------------------------------------------------------------------------
+
+
+def test_the_web_door_address_is_on_the_launch_list():
+    """12 December 2026. The build system is handed the web door's address,
+    so the builder and the end review can search and read pages through it."""
+    assert "FACTORY_WEB_DOOR_URL" in launch_setting_names()
+    env = build_launch_env(
+        parent={"PATH": "/usr/bin", "FACTORY_WEB_DOOR_URL": "http://192.0.2.1:31826"}
+    )
+    assert env["FACTORY_WEB_DOOR_URL"] == "http://192.0.2.1:31826"
 
 
 def test_the_memory_door_address_is_on_the_launch_list():

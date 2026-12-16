@@ -708,6 +708,10 @@ FACTORY_ENV_NAMES=(
   # instead (start_helper and start_runner below): the model clients need
   # some value to start, and this one is the same in every release.
   OPENAI_BASE_URL
+  # THE WEB DOOR (12 December 2026): web search and public pages for the
+  # agents, at the gateway address. The door holds the search key; this is
+  # only its address. Unset, the agents have no web tools, as before.
+  FACTORY_WEB_DOOR_URL
   # THE FACTORY'S MEMORY, both directions (Codex's stage 4b sign-off, 25
   # September 2026: this list forwarded none of these, so a build inside a
   # sandbox neither read project memory nor wrote an outcome). The build
