@@ -1077,6 +1077,32 @@ class TestItStartsTwoContainersFromThatOneImage:
         set_there = "\nENV GRPC_ENABLE_FORK_SUPPORT=0\n" in runtime
         assert set_there, "the runtime stage does not set GRPC_ENABLE_FORK_SUPPORT=0"
 
+    def test_the_release_image_carries_this_script_beside_the_supervisor(self):
+        """The cause, not only the one setting (17 December 2026): the
+        supervisor puts the copy that sits beside it in the image in place
+        inside the sandbox before every start, so the image has to carry this
+        script there, under the name the supervisor looks for."""
+        text = (Path(__file__).resolve().parents[3] / "Dockerfile").read_text(
+            encoding="utf-8"
+        )
+        runtime = text.split(" AS runtime", 1)[1]
+        assert (
+            "\nCOPY deploy/compose/sandbox-runner/run.sh /opt/forge/sandbox-runner/run.sh\n"
+            in runtime
+        )
+        assert (
+            "\nCOPY src/forge/cli/deploy_templates/sandbox-runner.sh"
+            " /opt/forge/sandbox-runner/sandbox-runner.sh\n" in runtime
+        ), "the runtime stage does not put this script beside the supervisor"
+        supervisor = (
+            Path(__file__).resolve().parents[3]
+            / "deploy" / "compose" / "sandbox-runner" / "run.sh"
+        ).read_text(encoding="utf-8")
+        assert (
+            'RELEASE_START_SCRIPT="$(dirname -- "${BASH_SOURCE[0]}")/sandbox-runner.sh"'
+            in supervisor
+        )
+
     def test_unset_the_runner_serves_one_build_at_a_time_as_today(self, sandbox):
         _helper, runner = _the_two_starts(sandbox)
         assert "--n-jobs-per-worker 1" in runner
@@ -1474,6 +1500,67 @@ class TestTheStopWord:
         result = _run(sandbox, "restart-everything-please")
         assert result.returncode == 2
         assert "usage" in result.stdout
+
+
+# ---------------------------------------------------------------------------
+#: The one line of the runner's start that only the current template has (16
+#: December 2026); the copies in the sandboxes on 17 December lacked it.
+ONLY_THE_CURRENT_TEMPLATE_HAS = '    --env "GRPC_ENABLE_FORK_SUPPORT=0" \\\n'
+
+
+def an_old_copy(template: bytes) -> bytes:
+    """This script as it was before 16 December 2026: the same bytes without
+    that one line. Made from the current template every time, so it never
+    goes stale."""
+    line = ONLY_THE_CURRENT_TEMPLATE_HAS.encode()
+    assert template.count(line) == 1, "the template no longer has the line"
+    return template.replace(line, b"")
+
+
+class TestANewerCopyStopsWhatAnOlderCopyStarted:
+    """The supervisor outside renames the release's copy onto this script's
+    path before a start (17 December 2026). It does that only after a stop
+    that worked, but the stop that follows is made by the NEW copy, so the new
+    copy has to recognise, and stop, a supervisor that the old copy started.
+    It does, because it finds its lock and its supervisor by path and not by
+    contents; this is the proof."""
+
+    def test_a_newer_copy_renamed_onto_the_path_stops_it(self, sandbox):
+        script = sandbox["script"]
+        script.write_bytes(an_old_copy(BOOTSTRAP.read_bytes()))
+        script.chmod(0o755)
+        first = subprocess.Popen(
+            ["bash", str(script)],
+            env=_settings(sandbox),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        try:
+            for _ in range(100):
+                if len([c for c in _calls(sandbox) if c.startswith("run ")]) >= 2:
+                    break
+                time.sleep(0.1)
+            runs = [c for c in _calls(sandbox) if c.startswith("run ")]
+            assert len(runs) == 2, runs
+            assert not any("GRPC_ENABLE_FORK_SUPPORT" in c for c in runs), (
+                "the old copy is not the old copy"
+            )
+            newer = script.with_name(script.name + ".forge-new.test")
+            newer.write_bytes(BOOTSTRAP.read_bytes())
+            newer.chmod(0o755)
+            os.replace(newer, script)
+
+            stopped = _run(sandbox, "stop")
+            assert stopped.returncode == 0, stopped.stdout
+            assert "stopped:" in stopped.stdout
+            assert first.wait(timeout=30) is not None
+        finally:
+            if first.poll() is None:
+                first.kill()
+                first.wait(timeout=30)
+        assert not (sandbox["state"] / "forge-sandbox-helper").exists()
+        assert not (sandbox["state"] / "forge-sandbox-runner").exists()
 
 
 # ---------------------------------------------------------------------------

@@ -113,11 +113,11 @@ def _calls(root: Path) -> list[str]:
     return [line for line in path.read_text().splitlines() if line.strip()]
 
 
-def _start(root: Path, **extra: str) -> subprocess.Popen:
+def _start(root: Path, script: Path = RUN_SH, **extra: str) -> subprocess.Popen:
     env = _settings(root)
     env.update(extra)
     return subprocess.Popen(
-        ["bash", str(RUN_SH)],
+        ["bash", str(script)],
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -343,3 +343,293 @@ class TestItRefusesAtTheDoor:
         )
         assert done.returncode == 2
         assert "state/sandboxes/sandboxes/sandboxd/sandboxd.sock" in done.stdout
+
+
+# ---------------------------------------------------------------------------
+# THE RELEASE'S OWN START SCRIPT IS PUT IN PLACE BEFORE EVERY START
+# (17 December 2026). The sandboxes were running a two-month-old copy of the
+# factory's start script, because nothing in a release refreshed it. The
+# supervisor now puts the copy that sits beside it in the release image at the
+# path SANDBOX_BOOTSTRAP names, after every stop that worked and before every
+# start, and only when that path is the factory's own file. These tests lay
+# the supervisor out as the image does (the script beside it) and use a
+# stand-in client that runs the placement in a folder standing for the
+# project's clone inside the sandbox. Design note:
+# docs/designs/sandbox-start-script-from-the-release-2026-12-17.md in the
+# owner's planning repository. The two halves run together, for real, in
+# test_the_supervisor_and_the_start_script_together.py.
+
+import hashlib  # noqa: E402
+
+import forge.cli.deploy_templates as templates  # noqa: E402
+from forge.factory_files import SHIPPED_SCRIPTS, is_shipped_script  # noqa: E402
+from tests.forge.deploy.test_sandbox_bootstrap_from_the_release_image import (  # noqa: E402
+    an_old_copy,
+)
+
+#: The release's start script, as the image carries it beside the supervisor.
+TEMPLATE = Path(templates.__file__).resolve().parent / "sandbox-runner.sh"
+
+#: A stand-in client for the placement tests. The placement call (``exec -i``)
+#: is recorded as ``exec -i <sandbox> place <path> <sha256>`` and RUN, in the
+#: folder standing for the clone, with what the supervisor sends on standard
+#: input; FAKE_TRANSPORT makes that transport go wrong in one way. Every other
+#: call behaves as FAKE_CLIENT above.
+PLACING_CLIENT = r"""#!/usr/bin/env bash
+if [[ "$2" == "-i" ]]; then
+  name="$3"; shift 3
+  # sh -c <what runs inside> forge-place <path> <sha256> <header>
+  printf 'exec -i %s place %s %s\n' "$name" "$5" "$6" >> "$CALLS"
+  inside() { cd "$STANDIN_INSIDE" && "$@"; }
+  case "${FAKE_TRANSPORT:-whole}" in
+    whole) inside "$@" ;;
+    cut-short) head -c 4096 | inside "$@" ;;
+    changed) sed 's/sandbox/SANDBOX/' | inside "$@" ;;
+    dropped) cat >/dev/null; exit 255 ;;
+    hangs) exec sleep 600 ;;
+    no-sha256sum) PATH="$STANDIN_BIN_WITHOUT_SHA256SUM" inside "$@" ;;
+  esac
+  exit $?
+fi
+printf '%s\n' "$*" >> "$CALLS"
+for word in "$@"; do
+  case "$word" in
+    *keeper-hold*) exec sleep 600 ;;
+    stop)
+      sleep "${FAKE_STOP_SECONDS:-1}"
+      printf 'stop-finished %s\n' "$(date +%s.%N)" >> "$CALLS"
+      exit 0
+      ;;
+    pkill) exit 0 ;;
+  esac
+done
+exec sleep "${FAKE_BOOTSTRAP_SECONDS:-600}"
+"""
+
+#: What the supervisor is told to run, in the factory's usual form.
+FACTORY_PATH = "deploy/sandbox-runner.sh"
+
+
+@pytest.fixture()
+def placing(root: Path) -> dict:
+    """The supervisor beside the release's start script, as in the image, and
+    a stand-in clone holding an OLD copy of the start script."""
+    image = root / "image"
+    image.mkdir()
+    shutil.copy2(RUN_SH, image / "run.sh")
+    template = TEMPLATE.read_bytes()
+    (image / "sandbox-runner.sh").write_bytes(template)
+    inside = root / "inside"
+    (inside / "deploy").mkdir(parents=True)
+    old = an_old_copy(template)
+    (inside / FACTORY_PATH).write_bytes(old)
+    (inside / FACTORY_PATH).chmod(0o755)
+    (root / "sbx").write_text(PLACING_CLIENT)
+    # Every tool the placement uses except sha256sum, for the case of a
+    # sandbox that has no sha256sum at all.
+    without = root / "bin-without-sha256sum"
+    without.mkdir()
+    for tool in ("sh", "cat", "head", "sed", "grep", "chmod", "mv", "rm"):
+        found = shutil.which(tool)
+        assert found, tool
+        (without / tool).symlink_to(found)
+    return {
+        "run": image / "run.sh",
+        "template": template,
+        "old": old,
+        "inside": inside,
+        "copy": inside / FACTORY_PATH,
+        "env": {
+            "SANDBOX_BOOTSTRAP": FACTORY_PATH,
+            "STANDIN_INSIDE": str(inside),
+            "STANDIN_BIN_WITHOUT_SHA256SUM": str(without),
+        },
+    }
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _run_until_started(root: Path, placing: dict, starts: int = 1, **extra: str) -> str:
+    """Start the supervisor, wait for ``starts`` starts of the bootstrap, stop
+    it, and return what it logged."""
+    env = dict(placing["env"])
+    env.update(extra)
+    bootstrap = env["SANDBOX_BOOTSTRAP"]
+    service = _start(root, placing["run"], **env)
+    try:
+        assert _wait_for(
+            lambda: _what_happened(root, bootstrap).count("start")
+            >= starts,
+            seconds=40,
+        ), f"the bootstrap was not started {starts} time(s): {_calls(root)}"
+    finally:
+        service.send_signal(signal.SIGTERM)
+        try:
+            output = service.communicate(timeout=60)[0]
+        except subprocess.TimeoutExpired:
+            service.kill()
+            output = service.communicate(timeout=30)[0]
+    assert service.returncode == 0, output
+    return output
+
+
+def _what_happened(root: Path, bootstrap: str = FACTORY_PATH) -> list[str]:
+    """The calls as three words: stop, place and start, in order."""
+    out = []
+    for call in _calls(root):
+        if call.startswith("exec -i ") and " place " in call:
+            out.append("place")
+        elif call.startswith("exec ") and call.endswith(f" {bootstrap} stop"):
+            out.append("stop")
+        elif call.startswith("exec ") and call.endswith(f" {bootstrap}"):
+            out.append("start")
+    return out
+
+
+def _leftovers(placing: dict) -> list[Path]:
+    return sorted(placing["copy"].parent.glob("*.forge-new.*"))
+
+
+class TestTheReleasesStartScriptIsPutInPlace:
+    def test_the_order_is_stop_then_place_then_start(self, root, placing) -> None:
+        _run_until_started(root, placing)
+        assert _what_happened(root)[:3] == ["stop", "place", "start"], _calls(root)
+
+    def test_the_bytes_placed_are_the_images_copy_and_arrive_by_rename(
+        self, root, placing
+    ) -> None:
+        """A new file renamed onto the path: whatever still holds the old one
+        open keeps reading the old bytes, as a running bash would."""
+        copy = placing["copy"]
+        old_inode = copy.stat().st_ino
+        with copy.open("rb") as held:
+            output = _run_until_started(root, placing)
+            assert held.read() == placing["old"], (
+                "the old file was overwritten in place, under whatever was reading it"
+            )
+        assert copy.read_bytes() == placing["template"]
+        assert copy.stat().st_ino != old_inode, "the path was written in place, not renamed onto"
+        assert copy.stat().st_mode & 0o777 == 0o755
+        assert not _leftovers(placing)
+        want = _sha(placing["template"])
+        assert f"placed the release's start script at {FACTORY_PATH}" in output
+        assert want in output and _sha(placing["old"]) in output, output
+        assert f"place {FACTORY_PATH} {want}" in "\n".join(_calls(root))
+
+    def test_a_copy_that_is_already_the_releases_is_left_as_it_is(
+        self, root, placing
+    ) -> None:
+        placing["copy"].write_bytes(placing["template"])
+        inode = placing["copy"].stat().st_ino
+        output = _run_until_started(root, placing)
+        assert placing["copy"].stat().st_ino == inode
+        assert placing["copy"].read_bytes() == placing["template"]
+        assert "is already the release's" in output and "nothing to place" in output
+
+    def test_a_file_without_the_factorys_header_is_left_alone(
+        self, root, placing
+    ) -> None:
+        own = b"#!/bin/sh\n# the project's own start script\nexec sleep 600\n"
+        placing["copy"].write_bytes(own)
+        inode = placing["copy"].stat().st_ino
+        output = _run_until_started(root, placing)
+        assert placing["copy"].read_bytes() == own
+        assert placing["copy"].stat().st_ino == inode
+        assert not _leftovers(placing)
+        assert "it is the project's own start script; it is left as it is" in output
+        assert _what_happened(root)[:3] == ["stop", "place", "start"]
+
+    @pytest.mark.parametrize("there", ["present", "absent"])
+    def test_another_start_command_is_never_written(
+        self, root, placing, there: str
+    ) -> None:
+        """Even a file carrying the factory's header: the path decides first."""
+        theirs = placing["inside"] / "tools" / "start-it.sh"
+        theirs.parent.mkdir()
+        if there == "present":
+            theirs.write_bytes(placing["old"])
+        output = _run_until_started(root, placing, SANDBOX_BOOTSTRAP="tools/start-it.sh")
+        if there == "present":
+            assert theirs.read_bytes() == placing["old"]
+        else:
+            assert not theirs.exists()
+        assert sorted(p.name for p in theirs.parent.iterdir()) == (
+            ["start-it.sh"] if there == "present" else []
+        )
+        assert not any(c.startswith("exec -i ") for c in _calls(root)), _calls(root)
+        assert "tools/start-it.sh is the project's own start command" in output
+        assert _what_happened(root, "tools/start-it.sh")[:2] == ["stop", "start"]
+
+    @pytest.mark.parametrize("named", ["relative", "absolute"])
+    def test_the_factorys_path_with_nothing_there_gets_the_releases_copy(
+        self, root, placing, named: str
+    ) -> None:
+        placing["copy"].unlink()
+        path = FACTORY_PATH if named == "relative" else str(placing["copy"])
+        output = _run_until_started(root, placing, SANDBOX_BOOTSTRAP=path)
+        assert placing["copy"].read_bytes() == placing["template"]
+        assert placing["copy"].stat().st_mode & 0o777 == 0o755
+        assert "there was none there before" in output
+
+    def test_it_is_put_in_place_again_before_a_restart_after_a_dropped_session(
+        self, root, placing
+    ) -> None:
+        env = dict(placing["env"], FAKE_BOOTSTRAP_SECONDS="2")
+        service = _start(root, placing["run"], **env)
+        try:
+            assert _wait_for(lambda: "start" in _what_happened(root), seconds=30)
+            # Something puts an old copy back while the first session runs.
+            placing["copy"].write_bytes(placing["old"])
+            assert _wait_for(
+                lambda: _what_happened(root).count("start") >= 2, seconds=40
+            ), _calls(root)
+        finally:
+            service.send_signal(signal.SIGTERM)
+            output = service.communicate(timeout=60)[0]
+        assert service.returncode == 0, output
+        assert _what_happened(root)[:6] == [
+            "stop", "place", "start", "stop", "place", "start"
+        ], _calls(root)
+        assert placing["copy"].read_bytes() == placing["template"]
+
+    @pytest.mark.parametrize(
+        "transport", ["cut-short", "changed", "dropped", "hangs", "no-sha256sum"]
+    )
+    def test_a_transfer_that_goes_wrong_leaves_the_old_copy_and_still_starts(
+        self, root, placing, transport: str
+    ) -> None:
+        copy = placing["copy"]
+        inode = copy.stat().st_ino
+        output = _run_until_started(
+            root,
+            placing,
+            FAKE_TRANSPORT=transport,
+            SANDBOX_STOP_TIMEOUT_SECONDS="3",
+        )
+        assert copy.read_bytes() == placing["old"], output
+        assert copy.stat().st_ino == inode
+        assert not _leftovers(placing), _leftovers(placing)
+        assert _what_happened(root)[:3] == ["stop", "place", "start"], _calls(root)
+        assert "was NOT placed" in output
+        assert "the copy already there is started instead" in output
+
+    def test_no_setting_value_reaches_the_log_or_the_placement(
+        self, root, placing
+    ) -> None:
+        output = _run_until_started(
+            root,
+            placing,
+            SANDBOX_ENV_NAMES="A_NAME_WITH_A_VALUE",
+            A_NAME_WITH_A_VALUE="a-value-that-must-not-be-printed",
+        )
+        assert "a-value-that-must-not-be-printed" not in output
+        place = [c for c in _calls(root) if c.startswith("exec -i ")]
+        assert place and not any("a-value-that-must-not-be-printed" in c for c in place)
+
+    def test_the_header_it_looks_for_is_the_one_forge_recognises(self) -> None:
+        text = RUN_SH.read_text(encoding="utf-8")
+        line = text.split('FACTORY_START_SCRIPT_HEADER="', 1)[1].split('"\n', 1)[0]
+        assert line == SHIPPED_SCRIPTS["sandbox-runner.sh"]
+        assert is_shipped_script(FACTORY_PATH, TEMPLATE.read_text(encoding="utf-8"))

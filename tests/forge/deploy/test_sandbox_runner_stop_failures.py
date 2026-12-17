@@ -65,7 +65,9 @@ BOOTSTRAP = "the/projects/own/bootstrap"
 #: stops begin to fail or to hang, ``stop_fails_until`` is the numbered stop
 #: before which every stop fails (so a stop can fail and then succeed on a
 #: retry), and ``drop_sessions`` is how many of the first bootstrap sessions
-#: end by themselves with the work still running.
+#: end by themselves with the work still running. A placement of the release's
+#: start script (``exec -i``, 17 December 2026) is recorded as ``place``, its
+#: bytes are read and nothing is written.
 STAND_IN_CLIENT = '''#!/usr/bin/env python3
 import json, os, signal, subprocess, sys, time
 from pathlib import Path
@@ -100,6 +102,11 @@ def alive(pid):
     except FileNotFoundError:
         return False
 
+
+if sys.argv[2:3] == ["-i"]:
+    sys.stdin.buffer.read()
+    record({"kind": "place", "path": sys.argv[8]})
+    sys.exit(0)
 
 request = sys.argv[3:]  # everything after: <client> exec <sandbox>
 settings = {}
@@ -257,7 +264,7 @@ def _seed_the_work_already_inside(root: Path) -> int:
     return already.pid
 
 
-def _start(root: Path, **extra: str) -> subprocess.Popen:
+def _start(root: Path, script: Path = RUN_SH, **extra: str) -> subprocess.Popen:
     env = _settings(root)
     env.update(extra)
     # A session of its own, so that a service which will not go can be ended
@@ -265,7 +272,7 @@ def _start(root: Path, **extra: str) -> subprocess.Popen:
     # regressed script leaves a stand-in holding this pipe open and the test
     # waits for it rather than failing.
     return subprocess.Popen(
-        ["bash", str(RUN_SH)],
+        ["bash", str(script)],
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -716,3 +723,70 @@ class TestTheRealBootstrapsFailedStopStopsThisService:
         assert service.returncode == 0, output
         assert "[sandbox-runner] stopped" in output.splitlines()
         assert self._calls_to(root, bootstrap, "stop"), "no stop was ever made"
+
+
+# ---------------------------------------------------------------------------
+class TestNothingIsPlacedWhenTheStopFailed:
+    """The release's start script is put in place only after a stop that
+    worked (17 December 2026). A stop that failed may mean the work inside is
+    still running, so nothing about it is touched, the start script included.
+
+    The supervisor is laid out as the release image lays it out, with the
+    release's start script beside it, and told to run the factory's own path,
+    so the placement would happen if anything allowed it.
+    """
+
+    FACTORY_PATH = "deploy/sandbox-runner.sh"
+
+    @staticmethod
+    def _the_image_layout(root: Path) -> Path:
+        image = root / "image"
+        image.mkdir()
+        shutil.copy2(RUN_SH, image / "run.sh")
+        shutil.copy2(THE_REAL_BOOTSTRAP, image / "sandbox-runner.sh")
+        return image / "run.sh"
+
+    def _calls(self, root: Path, word: str | None) -> list[dict]:
+        wanted = [self.FACTORY_PATH] + ([word] if word else [])
+        return [c for c in _of_kind(root, "call") if c["request"] == wanted]
+
+    def test_a_failed_first_stop_places_nothing(self, root: Path) -> None:
+        _configure(root, stop_fails_from=1)
+        service = _start(
+            root, self._the_image_layout(root), SANDBOX_BOOTSTRAP=self.FACTORY_PATH
+        )
+        output = _finish(service)
+
+        assert service.returncode == 3, output
+        assert self._calls(root, "stop"), f"no stop was made: {_events(root)}"
+        assert not _of_kind(root, "place"), (
+            f"the start script was replaced after a stop that failed: {_events(root)}"
+        )
+        assert not self._calls(root, None)
+
+    def test_a_failed_stop_after_a_dropped_session_places_nothing_more(
+        self, root: Path
+    ) -> None:
+        """The first stop works, so the script is placed once and started; the
+        session drops, the next stop fails, and nothing more is placed."""
+        _configure(root, drop_sessions=1, stop_fails_from=2)
+        service = _start(
+            root, self._the_image_layout(root), SANDBOX_BOOTSTRAP=self.FACTORY_PATH
+        )
+        output = _finish(service)
+
+        assert service.returncode == 3, output
+        events = _events(root)
+        kinds = [
+            "place" if e["kind"] == "place"
+            else "start" if e["kind"] == "call" and e["request"] == [self.FACTORY_PATH]
+            else "stop" if e["kind"] == "call" and e["request"] == [self.FACTORY_PATH, "stop"]
+            else None
+            for e in events
+        ]
+        kinds = [k for k in kinds if k]
+        assert kinds[:3] == ["stop", "place", "start"], events
+        assert kinds.count("place") == 1, (
+            f"the start script was placed again after a stop that failed: {events}"
+        )
+        assert kinds.count("start") == 1

@@ -873,6 +873,16 @@ RUN python -m guardkitfactory.code_search self-check
 COPY deploy/compose/sandbox-runner/run.sh /opt/forge/sandbox-runner/run.sh
 RUN chmod 0755 /opt/forge/sandbox-runner/run.sh
 
+# The release's own start script, beside the supervisor (17 December 2026).
+# Before every start the supervisor puts this copy in place inside the
+# sandbox, at deploy/sandbox-runner.sh in the project's clone, because nothing
+# else in a release refreshes that copy and the sandboxes had been running a
+# two-month-old one. It is the template that is already package data; it is
+# copied to this fixed path because the package's path names the Python
+# version. The supervisor looks for it beside itself, by this file name.
+COPY src/forge/cli/deploy_templates/sandbox-runner.sh /opt/forge/sandbox-runner/sandbox-runner.sh
+RUN chmod 0755 /opt/forge/sandbox-runner/sandbox-runner.sh
+
 # The sandbox starter (19 October 2026, one sandbox per project, stage S2). The
 # start command of deploy/compose/compose.sandbox-starter.yaml: a standard-
 # library program that starts and stops the project sandboxes' supervisor

@@ -18,6 +18,11 @@
 #      listed in SANDBOX_ENV_NAMES and never prints a value. It looks at a
 #      value only to refuse one that carries a password (see "nothing
 #      credential-shaped is handed into the sandbox" below).
+#
+#      When that command is the factory's own start script, the release's copy
+#      of it, which sits beside this file in the image, is put in place inside
+#      the sandbox first, before every start (see "the release's own start
+#      script" below). A project's own start command is never touched.
 #   3. ON STOP, ENDS THE WORK INSIDE. This is the heart of it. The client runs
 #      out here and all the work runs in there, so ending the client ends
 #      NOTHING: the bootstrap keeps running inside the sandbox and keeps
@@ -377,7 +382,123 @@ start_keeper() {
   KEEPER_PID=$!
 }
 
+# THE RELEASE'S OWN START SCRIPT (17 December 2026). The factory's start
+# script lives inside the sandbox as a copy in the project's clone, at
+# deploy/sandbox-runner.sh, and nothing in a release used to refresh that
+# copy: on 17 December every sandbox was still running the 20 October one, and
+# a setting added to the template the day before reached no runner, so two
+# real builds were killed as they started. This file comes from the release
+# image, the release's template sits beside it there (the Dockerfile puts it
+# there), and this service already has the only door into the sandbox. So
+# before every start, which only ever follows a stop that worked, the
+# release's copy is put at the path SANDBOX_BOOTSTRAP names.
+#
+# ONLY THE FACTORY'S OWN FILE, by the rule Forge already uses for it
+# (src/forge/factory_files.py, is_shipped_script): SANDBOX_BOOTSTRAP must name
+# deploy/sandbox-runner.sh (as it is, or as the end of a longer path), and the
+# file there must be absent or carry the factory's header line in its first
+# five lines. A project that names any other start command is never written
+# to, and a file at that path without the header is the project's own; both
+# are left as they are, and the log says so.
+#
+# NEVER A HALF-WRITTEN SCRIPT. The bytes go in through the client's standard
+# input to a NEW file beside the path, which is made executable and has its
+# sha256 worked out inside the sandbox; only when that matches the image's
+# copy is it renamed onto the path. A rename gives the path a new file, so a
+# copy that is somehow still running keeps reading its own bytes, and the
+# start script still recognises its own supervisor afterwards, because it
+# does that by path and not by contents. A copy that already matches is left
+# as it is: renaming identical bytes would change nothing but the file.
+#
+# AND NEVER A REFUSAL. A failed write, a copy that arrives cut short or
+# changed, a tool missing inside, or a session that drops or does not answer
+# within SANDBOX_STOP_TIMEOUT_SECONDS: the new file is removed, the log says
+# why, and the copy already there is started, as it was before this existed.
+# The placement carries no setting, so it has no value to print.
+RELEASE_START_SCRIPT="$(dirname -- "${BASH_SOURCE[0]}")/sandbox-runner.sh"
+# The header line, word for word as SHIPPED_SCRIPTS in src/forge/factory_files.py
+# holds it for sandbox-runner.sh; a test holds the two together.
+FACTORY_START_SCRIPT_HEADER="# The sandbox runner bootstrap — the one script that runs INSIDE a repository's"
+# The same client call with standard input passed through (-i), as the
+# one-off installer deploy/estate/rollout-sandbox sends a file in.
+# shellcheck disable=SC2206
+PLACE_CALL=("${CLIENT}" ${SANDBOX_CLIENT_ARGUMENTS:-} exec -i "${NAME}")
+# What runs inside the sandbox, in the working directory the start runs in, so
+# a relative path means the same file to both. It always answers one line,
+# which is all that is read back: "placed <the old copy's sha256, or absent>",
+# "already", "project-own", or "not-placed <why>".
+IFS= read -r -d '' PLACE_INSIDE <<'INSIDE' || true
+path=$1; want=$2; header=$3
+new="$path.forge-new.$$"
+trap 'rm -f -- "$new"' EXIT
+trap 'exit 1' HUP INT TERM PIPE
+for tool in cat head sed grep sha256sum chmod mv rm; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    cat >/dev/null 2>&1; echo "not-placed the sandbox has no $tool"; exit 0
+  fi
+done
+old=absent
+if [ -L "$path" ]; then
+  cat >/dev/null; echo "not-placed $path is a link, which is never replaced"; exit 0
+fi
+if [ -e "$path" ]; then
+  if ! head -n 5 -- "$path" 2>/dev/null | sed 's/[[:space:]]*$//' | grep -qxF -- "$header"; then
+    cat >/dev/null; echo "project-own"; exit 0
+  fi
+  old=$(sha256sum < "$path") || { cat >/dev/null; echo "not-placed the copy there could not be read"; exit 0; }
+  old=${old%% *}
+  if [ "$old" = "$want" ]; then cat >/dev/null; echo "already"; exit 0; fi
+fi
+case $path in */*) folder=${path%/*} ;; *) folder=. ;; esac
+if [ ! -d "$folder" ]; then
+  cat >/dev/null; echo "not-placed the folder $folder is not there"; exit 0
+fi
+cat > "$new" || { echo "not-placed the new copy could not be written"; exit 0; }
+chmod 0755 "$new" || { echo "not-placed the new copy could not be made executable"; exit 0; }
+got=$(sha256sum < "$new") || { echo "not-placed the new copy could not be read back"; exit 0; }
+got=${got%% *}
+if [ "$got" != "$want" ]; then
+  echo "not-placed the copy that arrived has sha256 $got, not the release's (cut short or changed on the way)"; exit 0
+fi
+mv -f -- "$new" "$path" || { echo "not-placed the new copy could not be renamed onto $path"; exit 0; }
+echo "placed $old"
+INSIDE
+
+put_the_release_start_script_in_place() {
+  local want answer rc=0
+  if [[ "${BOOTSTRAP}" != "deploy/sandbox-runner.sh" && "${BOOTSTRAP}" != */deploy/sandbox-runner.sh ]]; then
+    log "${BOOTSTRAP} is the project's own start command, not the factory's start script; it is left as it is"
+    return 0
+  fi
+  if [[ ! -r "${RELEASE_START_SCRIPT}" ]] ||
+     ! want="$(sha256sum < "${RELEASE_START_SCRIPT}")"; then
+    log "this image has no readable copy of the release's start script at ${RELEASE_START_SCRIPT}; nothing was placed, and the copy already inside ${NAME} is started"
+    return 0
+  fi
+  want="${want%% *}"
+  answer="$(timeout "${STOP_TIMEOUT_SECONDS}" "${PLACE_CALL[@]}" \
+    sh -c "${PLACE_INSIDE}" forge-place "${BOOTSTRAP}" "${want}" \
+    "${FACTORY_START_SCRIPT_HEADER}" < "${RELEASE_START_SCRIPT}" 2>/dev/null)" || rc=$?
+  answer="${answer##*$'\n'}"
+  case "${answer}" in
+    "placed absent")
+      log "placed the release's start script at ${BOOTSTRAP} inside ${NAME} (sha256 ${want}); there was none there before" ;;
+    "placed "*)
+      log "placed the release's start script at ${BOOTSTRAP} inside ${NAME} (sha256 ${want}), in place of the copy that was there (sha256 ${answer#placed })" ;;
+    already)
+      log "the start script at ${BOOTSTRAP} inside ${NAME} is already the release's (sha256 ${want}); nothing to place" ;;
+    project-own)
+      log "the file at ${BOOTSTRAP} inside ${NAME} does not carry the factory's header, so it is the project's own start script; it is left as it is" ;;
+    "not-placed "*)
+      log "the release's start script (sha256 ${want}) was NOT placed inside ${NAME}: ${answer#not-placed }; the copy already there is started instead" ;;
+    *)
+      log "the release's start script (sha256 ${want}) was NOT placed inside ${NAME}: the placement gave no answer (it ended ${rc}; 124 means it did not finish within ${STOP_TIMEOUT_SECONDS}s); the copy already there is started instead" ;;
+  esac
+  return 0
+}
+
 start_bootstrap() {
+  put_the_release_start_script_in_place
   log "starting the project's bootstrap inside the sandbox"
   "${BOOTSTRAP_CALL[@]}" &
   BOOTSTRAP_PID=$!
