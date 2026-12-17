@@ -304,7 +304,11 @@ schema: 2
 # screen and a control, the end review opens the screen as a new user first meets it and presses the control with a
 # real click (GuardKit 62a87845 and 4ce21e23); and the end review is shown what the builders reported, after the
 # change (GuardKit 58daf71b and 0605b398). Each passed its replay's marks on 15 December. Other pins as 2026.12.13-2.
-version: 2026.12.17-1
+# 17 December 2026: release 2026.12.17-1, Deep Agents 0.7.49 and deepagents-code 0.2.23 in every agent, and web search
+# and page reading for the builder through the web door (GuardKit f02a11a8, guardkitfactory 14fa3054, Forge 5286f464).
+# It could start no build: the coordinator handed the library's start tool a stand-in object without a field 0.7.49
+# reads. Release 2026.12.17-2 is the same release with that fixed (Forge 6a541423). Other pins unchanged.
+version: 2026.12.17-2
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -375,7 +379,7 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: 5286f4640308b3f2c3fae6d2ee7bb8055117e3ac
+    commit: 6a5414237cc99c681e3ba6505cfaa4903474354e
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
