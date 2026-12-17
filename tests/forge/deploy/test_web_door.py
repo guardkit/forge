@@ -334,6 +334,13 @@ def test_every_request_writes_one_log_line_without_the_key(running: dict[str, An
     assert "tvly-test-key" not in running["log"].getvalue()
 
 
+def test_a_log_that_cannot_be_written_does_not_cost_the_caller_its_answer(running: dict[str, Any]) -> None:
+    running["log"].close()
+    status, answer = _ask(running["door"], "/fetch", {"url": running["pages"] + "/page"})
+    assert status == 200 and answer["status"] == "ok"
+    assert _ask(running["door"], "/fetch", {"url": "http://10.0.0.1/"})[0] == 400
+
+
 def test_without_a_key_search_says_so_and_pages_still_work(tmp_path: Path) -> None:
     config = door.Settings({"WEB_DOOR_BIND": "127.0.0.1:31826",
                             "WEB_DOOR_SEARCH_KEY_FILE": str(tmp_path / "none")})

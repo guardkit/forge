@@ -632,13 +632,18 @@ def make_handler(door: Door, log: Any = None) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(data)
 
         def _log(self, kind: str, asked: str, outcome: str, status: int, size: int, started: float) -> None:
+            # Called before the answer is sent: the line is there by the time the caller has its
+            # answer, and a caller that has gone away still leaves its line.
             line = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                     "client": self.client_address[0], "kind": kind, "asked": asked[:MAX_URL_CHARS],
                     "outcome": outcome, "status": status, "chars": size,
                     "ms": int((time.monotonic() - started) * 1000)}
             out = log if log is not None else sys.stdout
-            out.write(json.dumps(line, ensure_ascii=False) + "\n")
-            out.flush()
+            try:
+                out.write(json.dumps(line, ensure_ascii=False) + "\n")
+                out.flush()
+            except (OSError, ValueError):  # a log that cannot be written never costs the caller its answer
+                pass
 
         def log_message(self, *args: Any) -> None:  # the one JSON line is the log
             pass
@@ -646,9 +651,9 @@ def make_handler(door: Door, log: Any = None) -> type[BaseHTTPRequestHandler]:
         def do_GET(self) -> None:  # noqa: N802
             started = time.monotonic()
             if self.path != "/health":
+                self._log("other", self.path, "refused", 404, 0, started)
                 self._send(404, {"status": "refused", "reason": "the door answers POST /fetch, "
                                  "POST /search and GET /health"})
-                self._log("other", self.path, "refused", 404, 0, started)
                 return
             self._send(200, {"status": "ok", "search": "configured" if door.settings.search_key
                              else "not configured"})
@@ -696,19 +701,19 @@ def make_handler(door: Door, log: Any = None) -> type[BaseHTTPRequestHandler]:
                 finally:
                     door.slots.release()
             except Refused as refusal:
-                self._send(refusal.status, {"status": refusal.word, "reason": refusal.reason})
                 self._log(kind, asked, refusal.word, refusal.status, 0, started)
+                self._send(refusal.status, {"status": refusal.word, "reason": refusal.reason})
                 return
             except (ValueError, UnicodeDecodeError):
-                self._send(400, {"status": "refused", "reason": "the request is not readable JSON"})
                 self._log(kind, asked, "refused", 400, 0, started)
+                self._send(400, {"status": "refused", "reason": "the request is not readable JSON"})
                 return
             except Exception as error:  # noqa: BLE001 — one bad page never stops the door
-                self._send(500, {"status": "error", "reason": f"the door failed: {type(error).__name__}"})
                 self._log(kind, asked, "error", 500, 0, started)
+                self._send(500, {"status": "error", "reason": f"the door failed: {type(error).__name__}"})
                 return
-            self._send(200, answer)
             self._log(kind, asked, "ok", 200, size, started)
+            self._send(200, answer)
 
     return Handler
 

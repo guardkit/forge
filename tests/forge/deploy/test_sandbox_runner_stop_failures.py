@@ -471,7 +471,8 @@ class TestTheOrdinaryPathStillWorks:
             "the retried stop said it worked but the old work is still alive"
         )
         assert len(_stops(root)) == 2, f"expected a failed stop then a good one: {_stops(root)}"
-        assert len(_workers_alive(root)) == 1, (
+        # The start is recorded before its worker is, so wait for the worker as the other tests do.
+        assert _wait_for(lambda: len(_workers_alive(root)) == 1), (
             f"exactly one worker should be alive, the replacement: {_workers_alive(root)}"
         )
 
