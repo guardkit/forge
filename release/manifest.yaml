@@ -311,7 +311,10 @@ schema: 2
 # Release 2026.12.17-2 could start a build, but the runner killed a third to two thirds of builds as they started
 # (gRPC's fork handlers; the setting that stops it was only in a start script the sandboxes hold old copies of).
 # Release 2026.12.17-3 is the same release with that setting in the image itself (Forge 6b4d7f18). Other pins unchanged.
-version: 2026.12.17-3
+# Release 2026.12.17-4 is that release with one change: the sandbox supervisor puts the release's own start script in
+# place inside the sandbox before every start (Forge 25c9de28), so a change to the start script reaches the runners.
+# Until now each sandbox ran a stored copy that no release refreshed. Other pins unchanged.
+version: 2026.12.17-4
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -382,7 +385,7 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: 6b4d7f183ed84b0ef6d7dc303cce5d231aceb9c1
+    commit: 25c9de28f878e9c86776bef72101bd92f8c0f410
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
