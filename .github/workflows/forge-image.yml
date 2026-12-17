@@ -418,10 +418,11 @@ jobs:
       # here, and so did the one that starts a build the way the coordinator
       # does; on 17 December a release that could start no build passed the
       # whole suite because of that. The extra is in uv.lock, so ``--frozen``
-      # still holds. Measured in this job's layout (17 December 2026, no
-      # Docker engine): the five real-runner checks that need no engine pass
-      # three runs in a row, about 30 seconds a run. The seven that also need
-      # a Docker engine with busybox:1.36 present still skip without it.
+      # still holds. Measured on 17 December 2026 in a local container laid
+      # out as this job is, with no Docker engine: the five real-runner checks
+      # that need no engine pass three runs in a row, about 30 seconds a run.
+      # The seven that also need an engine with busybox:1.36 already present
+      # skip without it (this job has an engine but does not pull that image).
       - name: Install forge and its test dependencies
         working-directory: forge
         run: uv sync --frozen --python 3.14 --extra dev --extra sidecar
