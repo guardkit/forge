@@ -308,7 +308,10 @@ schema: 2
 # and page reading for the builder through the web door (GuardKit f02a11a8, guardkitfactory 14fa3054, Forge 5286f464).
 # It could start no build: the coordinator handed the library's start tool a stand-in object without a field 0.7.49
 # reads. Release 2026.12.17-2 is the same release with that fixed (Forge 6a541423). Other pins unchanged.
-version: 2026.12.17-2
+# Release 2026.12.17-2 could start a build, but the runner killed a third to two thirds of builds as they started
+# (gRPC's fork handlers; the setting that stops it was only in a start script the sandboxes hold old copies of).
+# Release 2026.12.17-3 is the same release with that setting in the image itself (Forge 6b4d7f18). Other pins unchanged.
+version: 2026.12.17-3
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -379,7 +382,7 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: 6a5414237cc99c681e3ba6505cfaa4903474354e
+    commit: 6b4d7f183ed84b0ef6d7dc303cce5d231aceb9c1
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
