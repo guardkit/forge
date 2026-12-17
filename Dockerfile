@@ -800,6 +800,13 @@ ENV NODE_OPTIONS=--experimental-global-webcrypto
 # one command: `env -u GUARDKIT_FACTORY_LAUNCH guardkit ...`.
 ENV GUARDKIT_FACTORY_LAUNCH=1
 
+# gRPC's fork handlers off for everything this image runs. From langgraph-api
+# 0.20 the build runner works over gRPC, and those handlers kill the runner's
+# child (GuardKit) between fork and exec, signal 11 (measured 12 December 2026).
+# sandbox-runner.sh also sets it, but a sandbox can hold an old copy of that
+# script, which is how two real builds were killed on 17 December 2026.
+ENV GRPC_ENABLE_FORK_SUPPORT=0
+
 # ---------------------------------------------------------------------------
 # PROVENANCE — which tree this image was built from, and the cache barrier.
 #

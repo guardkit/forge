@@ -1066,6 +1066,17 @@ class TestItStartsTwoContainersFromThatOneImage:
         _helper, runner = _the_two_starts(sandbox)
         assert "--env GRPC_ENABLE_FORK_SUPPORT=0" in runner
 
+    def test_the_release_image_itself_turns_them_off(self):
+        """A sandbox can start its runner from an old copy of this script,
+        which is how two real builds were killed at start on 17 December
+        2026; the release image's runtime stage sets the switch too."""
+        text = (Path(__file__).resolve().parents[3] / "Dockerfile").read_text(
+            encoding="utf-8"
+        )
+        runtime = text.split(" AS runtime", 1)[1]
+        set_there = "\nENV GRPC_ENABLE_FORK_SUPPORT=0\n" in runtime
+        assert set_there, "the runtime stage does not set GRPC_ENABLE_FORK_SUPPORT=0"
+
     def test_unset_the_runner_serves_one_build_at_a_time_as_today(self, sandbox):
         _helper, runner = _the_two_starts(sandbox)
         assert "--n-jobs-per-worker 1" in runner
