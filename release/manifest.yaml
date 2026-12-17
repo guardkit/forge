@@ -304,7 +304,7 @@ schema: 2
 # screen and a control, the end review opens the screen as a new user first meets it and presses the control with a
 # real click (GuardKit 62a87845 and 4ce21e23); and the end review is shown what the builders reported, after the
 # change (GuardKit 58daf71b and 0605b398). Each passed its replay's marks on 15 December. Other pins as 2026.12.13-2.
-version: 2026.12.15-1
+version: 2026.12.17-1
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -375,12 +375,12 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: 2826c400da128844ef90364c2ee84cd996bd5766
+    commit: 5286f4640308b3f2c3fae6d2ee7bb8055117e3ac
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
     branch: main
-    commit: 0605b398a76786671674fbd78d05ffccf203efff
+    commit: f02a11a861689a157b9ee9ac66c331ed6b443c78
     role: named-context
   - name: nats-core
     url: https://github.com/guardkit/nats-core.git
@@ -395,7 +395,7 @@ repositories:
   - name: guardkitfactory
     url: https://github.com/guardkit/guardkitfactory.git
     branch: main
-    commit: a0a9c797d3bc8706a87db6314e1a70ea765fc052
+    commit: 14fa3054a9c240e6bffd91541a4d2f20709ccba3
     role: named-context
   # THE SIXTH REPOSITORY (25 September 2026). It is a named context like the
   # four above — the jarvis image is built from ITS clone, at this pin, and
