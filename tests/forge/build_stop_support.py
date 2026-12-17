@@ -309,14 +309,20 @@ def real_runner(
     log = home / "runner.log"
     langgraph = Path(sys.executable).parent / "langgraph"
     if not langgraph.exists():
-        # The development server comes with the ``sidecar`` extra, which the
-        # GitHub workflow's ``uv sync --extra dev`` does not install.
+        # The development server comes with the ``sidecar`` extra. The GitHub
+        # workflow's tests job installs it (``--extra dev --extra sidecar``);
+        # an environment installed without it skips these checks.
         pytest.skip(f"the development server is not installed at {langgraph}")
     env = {
         **os.environ,
         **estate.env(),
         "PYTHONPATH": f"{SRC}{os.pathsep}{REPO_ROOT}",
         "LANGGRAPH_NO_ANALYTICS": "1",
+        # As the sandbox's runner is started (``start_runner`` in
+        # ``sandbox-runner.sh``): from langgraph-api 0.20 gRPC's fork handlers
+        # kill a build's process between fork and exec (signal 11) in about
+        # one start in three without this.
+        "GRPC_ENABLE_FORK_SUPPORT": "0",
         **(extra_env or {}),
     }
     with open(log, "wb") as out:
