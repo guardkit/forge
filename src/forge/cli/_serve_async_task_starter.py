@@ -39,6 +39,23 @@ Design rules (mirrors the F010.B :mod:`_serve_deps_stage_log` precedent)
   route per TASK-FORGE-FRR-F010G) directly with a synthesised runtime
   so the seam stays testable and decoupled from the LangGraph runtime
   injection machinery.
+* **The synthesised runtime is the library's own ``ToolRuntime``.**
+  :func:`_synthesise_runtime` builds a real
+  :class:`langchain.tools.ToolRuntime` with ``state={}``,
+  ``context=None``, ``config={}``, a no-op ``stream_writer``,
+  ``store=None`` and the dispatch's ``tool_call_id``. Deep Agents
+  0.7.14 read only ``runtime.tool_call_id``; 0.7.49 also reads
+  ``runtime.config`` (to name the launching agent on the subagent's
+  thread), ``runtime.context`` (only for a registration without a
+  ``url``) and ``runtime.state`` (only for a ``mode="fork"``
+  registration). A hand-made stand-in carrying only ``tool_call_id``
+  made every 0.7.49 launch fail with ``'types.SimpleNamespace' object
+  has no attribute 'config'``. ``config`` is empty on purpose: Forge
+  calls the tool directly, not from an agent's tool loop, so it has no
+  parent thread or assistant to pass on; with an empty config the
+  library sends the runner what 0.7.14 sent plus
+  ``metadata={"subagent_name": ...}`` on the new thread, and adds no
+  ``config`` to the run.
 * **Prefer the async path in production.** TASK-FORGE-FRR-F010G:
   the deepagents middleware's sync ``_ClientCache.get_sync`` raises
   ``ValueError`` when an ``AsyncSubAgent`` is registered without a
@@ -82,7 +99,6 @@ from __future__ import annotations
 
 import json
 import logging
-from types import SimpleNamespace
 from typing import Any, Mapping
 
 from forge.pipeline.dispatchers.autobuild_async import AsyncTaskStarter
@@ -137,6 +153,35 @@ def _synthesise_description(
     return (
         f"RUN_AUTOBUILD subagent={subagent_name} "
         f"payload={payload_json}"
+    )
+
+
+def _discard_stream_chunk(_chunk: Any) -> None:
+    """``stream_writer`` for the synthesised runtime: the launch streams nothing."""
+
+
+def _synthesise_runtime(tool_call_id: str) -> Any:
+    """Build the ``ToolRuntime`` handed to the middleware's launch tool.
+
+    Returns the library's own :class:`langchain.tools.ToolRuntime`, so
+    every attribute the tool reads exists (see the module docstring for
+    what Deep Agents 0.7.49 reads). Imported here rather than at module
+    import so this module stays importable without LangChain installed,
+    like :func:`forge.cli.serve._build_async_subagent_middleware`.
+
+    Args:
+        tool_call_id: The dispatch's ``tool_call_id``; the tool puts it
+            on the :class:`ToolMessage` it returns.
+    """
+    from langchain.tools import ToolRuntime
+
+    return ToolRuntime(
+        state={},
+        context=None,
+        config={},
+        stream_writer=_discard_stream_chunk,
+        tool_call_id=tool_call_id,
+        store=None,
     )
 
 
@@ -277,7 +322,7 @@ class _StructuredToolAsyncTaskStarter:
         )
 
         description = _synthesise_description(subagent_name, context)
-        runtime = SimpleNamespace(tool_call_id=tool_call_id)
+        runtime = _synthesise_runtime(tool_call_id)
 
         result = self._tool.func(
             description=description,
@@ -334,7 +379,7 @@ class _StructuredToolAsyncTaskStarter:
         )
 
         description = _synthesise_description(subagent_name, context)
-        runtime = SimpleNamespace(tool_call_id=tool_call_id)
+        runtime = _synthesise_runtime(tool_call_id)
 
         result = await self._tool.coroutine(
             description=description,

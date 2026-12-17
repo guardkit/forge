@@ -928,3 +928,166 @@ class TestF010JBuildMiddlewareOmitsUrlWhenAbsent:
             s for s in specs if s["name"] == AUTOBUILD_RUNNER_NAME
         )
         assert "url" not in autobuild_spec
+
+
+# ---------------------------------------------------------------------------
+# The library's REAL start_async_task tool, built by Forge's own middleware
+# factory — only the network client is replaced
+# ---------------------------------------------------------------------------
+
+
+_EXAMPLE_RUNNER_URL = "http://192.0.2.1:8924"
+
+
+class _RecordingThreads:
+    def __init__(self, record: dict[str, Any], thread_id: str) -> None:
+        self._record = record
+        self._thread_id = thread_id
+
+    def create(self, **kwargs: Any) -> dict[str, Any]:
+        self._record["threads.create"] = kwargs
+        return {"thread_id": self._thread_id}
+
+
+class _RecordingRuns:
+    def __init__(self, record: dict[str, Any], run_id: str) -> None:
+        self._record = record
+        self._run_id = run_id
+
+    def create(self, **kwargs: Any) -> dict[str, Any]:
+        self._record["runs.create"] = kwargs
+        return {"run_id": self._run_id}
+
+
+class _AsyncRecordingThreads(_RecordingThreads):
+    async def create(self, **kwargs: Any) -> dict[str, Any]:  # type: ignore[override]
+        return _RecordingThreads.create(self, **kwargs)
+
+
+class _AsyncRecordingRuns(_RecordingRuns):
+    async def create(self, **kwargs: Any) -> dict[str, Any]:  # type: ignore[override]
+        return _RecordingRuns.create(self, **kwargs)
+
+
+class TestRealLibraryLaunchTool:
+    """The adapter drives the library's real ``start_async_task`` tool.
+
+    Every other test in this file uses a recording stand-in for the
+    tool, so they cannot see what the library's tool reads from the
+    runtime the adapter synthesises. Deep Agents 0.7.49 started reading
+    ``runtime.config`` (0.7.14 read only ``runtime.tool_call_id``) and
+    every live launch failed with ``'types.SimpleNamespace' object has
+    no attribute 'config'`` while this file stayed green.
+
+    These tests build the middleware with Forge's own
+    :func:`forge.cli.serve._build_async_subagent_middleware`, resolve
+    the starter with the production
+    :func:`forge.cli._serve_production._resolve_async_task_starter`,
+    and replace only the LangGraph SDK client factory the library
+    calls, with a fake that records what would have been sent to the
+    runner. A future library upgrade that reads something new from the
+    runtime, or changes what it sends, turns these red.
+    """
+
+    _CONTEXT: dict[str, Any] = {
+        "build_id": "build-real-1",
+        "feature_id": "FEAT-REAL-1",
+        "correlation_id": "corr-real-1",
+        "context_entries": [
+            {"flag": "--plan", "value": "plan.yaml", "kind": "path"}
+        ],
+        "branch": "autobuild/FEAT-REAL-1",
+        "lifecycle_emitter": object(),
+    }
+
+    @staticmethod
+    def _starter() -> Any:
+        from forge.cli._serve_production import _resolve_async_task_starter
+        from forge.cli.serve import _build_async_subagent_middleware
+
+        middleware = _build_async_subagent_middleware(
+            autobuild_runner_url=_EXAMPLE_RUNNER_URL
+        )
+        return _resolve_async_task_starter(middleware)
+
+    @staticmethod
+    def _assert_launch_sent(
+        record: dict[str, Any], task_id: str, thread_id: str
+    ) -> None:
+        from forge.cli._serve_async_task_starter import (
+            _synthesise_description,
+        )
+        from forge.pipeline.dispatchers.autobuild_async import (
+            AUTOBUILD_RUNNER_NAME,
+        )
+
+        assert record["client.url"] == _EXAMPLE_RUNNER_URL
+        assert task_id == thread_id
+
+        thread_kwargs = record["threads.create"]
+        assert thread_kwargs["metadata"]["subagent_name"] == AUTOBUILD_RUNNER_NAME
+
+        run_kwargs = record["runs.create"]
+        assert run_kwargs["thread_id"] == thread_id
+        assert run_kwargs["assistant_id"] == AUTOBUILD_RUNNER_NAME
+        expected_description = _synthesise_description(
+            AUTOBUILD_RUNNER_NAME, TestRealLibraryLaunchTool._CONTEXT
+        )
+        assert run_kwargs["input"] == {
+            "messages": [{"role": "user", "content": expected_description}]
+        }
+        assert "config" not in run_kwargs
+        assert "context" not in run_kwargs
+
+    @pytest.mark.asyncio
+    async def test_astart_async_task_launches_through_the_real_tool(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from deepagents.middleware import async_subagents as ds_module
+
+        from forge.pipeline.dispatchers.autobuild_async import (
+            AUTOBUILD_RUNNER_NAME,
+        )
+
+        record: dict[str, Any] = {}
+
+        def _fake_get_client(**kwargs: Any) -> Any:
+            record["client.url"] = kwargs.get("url")
+            return SimpleNamespace(
+                threads=_AsyncRecordingThreads(record, "thread-real-async"),
+                runs=_AsyncRecordingRuns(record, "run-real-async"),
+            )
+
+        monkeypatch.setattr(ds_module, "get_client", _fake_get_client)
+
+        task_id = await self._starter().astart_async_task(
+            subagent_name=AUTOBUILD_RUNNER_NAME, context=self._CONTEXT
+        )
+
+        self._assert_launch_sent(record, task_id, "thread-real-async")
+
+    def test_start_async_task_launches_through_the_real_tool(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from deepagents.middleware import async_subagents as ds_module
+
+        from forge.pipeline.dispatchers.autobuild_async import (
+            AUTOBUILD_RUNNER_NAME,
+        )
+
+        record: dict[str, Any] = {}
+
+        def _fake_get_sync_client(**kwargs: Any) -> Any:
+            record["client.url"] = kwargs.get("url")
+            return SimpleNamespace(
+                threads=_RecordingThreads(record, "thread-real-sync"),
+                runs=_RecordingRuns(record, "run-real-sync"),
+            )
+
+        monkeypatch.setattr(ds_module, "get_sync_client", _fake_get_sync_client)
+
+        task_id = self._starter().start_async_task(
+            subagent_name=AUTOBUILD_RUNNER_NAME, context=self._CONTEXT
+        )
+
+        self._assert_launch_sent(record, task_id, "thread-real-sync")
