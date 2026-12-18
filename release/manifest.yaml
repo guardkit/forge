@@ -318,7 +318,10 @@ schema: 2
 # before the builder's first turn (GuardKit 5e2642a5), so the builder starts with the same packages in place that
 # the factory's own checks install for themselves. A failed install is a warning and stops no build. Other pins
 # unchanged.
-version: 2026.12.18-1
+# Release 2026.12.18-2 is that release with one change: a repair turn that follows a failed whole-feature check is
+# sent back while its own run of that check still fails, its reviewer sees the model server's refusal when there
+# was one, and the repair's instructions say so (GuardKit 992ca375). Other pins unchanged.
+version: 2026.12.18-2
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -394,7 +397,7 @@ repositories:
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
     branch: main
-    commit: 5e2642a51aaae09cfa5443d48725644a40b1b761
+    commit: 992ca375c89a5639e4a4765ae57eac7180b950a1
     role: named-context
   - name: nats-core
     url: https://github.com/guardkit/nats-core.git
