@@ -314,7 +314,11 @@ schema: 2
 # Release 2026.12.17-4 is that release with one change: the sandbox supervisor puts the release's own start script in
 # place inside the sandbox before every start (Forge 25c9de28), so a change to the start script reaches the runners.
 # Until now each sandbox ran a stored copy that no release refreshed. Other pins unchanged.
-version: 2026.12.17-4
+# Release 2026.12.18-1 is that release with one change: a build's set-up also runs each part's declared install
+# before the builder's first turn (GuardKit 5e2642a5), so the builder starts with the same packages in place that
+# the factory's own checks install for themselves. A failed install is a warning and stops no build. Other pins
+# unchanged.
+version: 2026.12.18-1
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -390,7 +394,7 @@ repositories:
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
     branch: main
-    commit: f02a11a861689a157b9ee9ac66c331ed6b443c78
+    commit: 5e2642a51aaae09cfa5443d48725644a40b1b761
     role: named-context
   - name: nats-core
     url: https://github.com/guardkit/nats-core.git
