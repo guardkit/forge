@@ -81,11 +81,12 @@ def _token_pattern(ids: Sequence[str]) -> re.Pattern[str]:
     """Whole tokens equal to one of ``ids``: not inside a longer word or number.
 
     A hyphen after the id is allowed (``TASK-AB-001-title.md`` is task
-    ``TASK-AB-001``'s file); a letter, digit or underscore either side is not
+    ``TASK-AB-001``'s file), and so is an underscore either side (``_TASK-AB-001_``
+    is the id in italics); a letter or digit either side is not
     (``TASK-AB-0010`` and ``XTASK-AB-001`` are other tokens). Longest first,
     so the alternation never stops inside a longer declared id."""
     alternatives = "|".join(re.escape(i) for i in sorted(set(ids), key=len, reverse=True))
-    return re.compile(rf"(?<![A-Za-z0-9_])(?:{alternatives})(?![A-Za-z0-9_])")
+    return re.compile(rf"(?<![A-Za-z0-9])(?:{alternatives})(?![A-Za-z0-9])")
 
 
 def _replace(text: str, renamed: Mapping[str, str]) -> str:

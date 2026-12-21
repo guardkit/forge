@@ -131,14 +131,20 @@ def test_undeclared_ids_and_longer_tokens_are_left_exactly_as_they_were() -> Non
     files = _plan_files(FEATURE, ["TASK-CD34-001", "TASK-CD34-002"])
     untouched = (
         "Earlier work: TASK-CD34-009 and TASK-EF56-001 (another feature).\n"
-        "Not ours: TASK-CD34-0010, XTASK-CD34-001, TASK-CD34-001A, TASK-CD34-001_old.\n"
+        "Not ours: TASK-CD34-0010, XTASK-CD34-001, TASK-CD34-001A, TASK-CD34-0012x.\n"
     )
     guide = f"{FOLDER}/IMPLEMENTATION-GUIDE.md"
-    files[guide] += untouched + "Ours: TASK-CD34-001, `TASK-CD34-002-part-2.md`.\n"
+    files[guide] += untouched + (
+        "Ours: TASK-CD34-001, `TASK-CD34-002-part-2.md`, _TASK-CD34-002 in italics_, "
+        "__TASK-CD34-001__.\n"
+    )
     result = own_task_ids(files, FEATURE)
     text = result.files[guide]
     assert untouched in text
-    assert text.endswith("Ours: TASK-AB12-001, `TASK-AB12-002-part-2.md`.\n")
+    assert text.endswith(
+        "Ours: TASK-AB12-001, `TASK-AB12-002-part-2.md`, _TASK-AB12-002 in italics_, "
+        "__TASK-AB12-001__.\n"
+    )
 
 
 def test_ids_are_replaced_in_one_pass_so_no_id_is_replaced_twice() -> None:
