@@ -823,18 +823,25 @@ def _card_without_confidence(h: _Harness, digest: str) -> dict[str, Any]:
         .replace("  confidence: low\n", "")
         .replace("  confidence: Medium\n", ""),
         "assumptions: [this is: not: yaml\n",
+        # PyYAML parses this text and then raises ValueError on the date.
+        "generated: 2026-02-30\n" + _MIXED_ASSUMPTIONS_YAML,
         "",
+        None,
     ],
-    ids=["no-confidence", "unreadable", "empty"],
+    ids=["no-confidence", "unreadable", "impossible-date", "empty", "left-out"],
 )
 async def test_without_a_readable_confidence_the_card_is_exactly_as_before(
-    store: SqlitePlanningRunStore, assumptions_file: str
+    store: SqlitePlanningRunStore, assumptions_file: str | None
 ) -> None:
+    reply = _spec_reply(digest=_MIXED_DIGEST_YAML, assumptions=assumptions_file or "")
+    if assumptions_file is None:
+        # The spec writer sent no assumptions file at all.
+        del reply.role_output[f"{SLUG}_assumptions.yaml"]
     _queue(store)
     h = _make_driver(
         store,
         subscriber_factory=SharedScriptFactory([_answer("approve")]),
-        spec_replies=[_spec_reply(digest=_MIXED_DIGEST_YAML, assumptions=assumptions_file)],
+        spec_replies=[reply],
     )
 
     await h.driver.drive(CID)
@@ -847,6 +854,70 @@ async def test_without_a_readable_confidence_the_card_is_exactly_as_before(
     assert [list(a) for a in summary["what_the_machine_assumed"]] == [["assumption", "why"]] * 3
     for key, value in before.items():
         assert json.dumps(summary[key], sort_keys=True) == json.dumps(value, sort_keys=True), key
+
+
+@pytest.mark.asyncio
+async def test_an_assumption_without_an_id_is_left_as_it_was(
+    store: SqlitePlanningRunStore,
+) -> None:
+    """The entry with no id cannot be matched to its confidence, so it keeps
+    exactly today's two fields; the others still carry id and confidence."""
+    digest = _MIXED_DIGEST_YAML.replace("- id: ASSUM-001\n  text:", "- text:")
+    _queue(store)
+    h = _make_driver(
+        store,
+        subscriber_factory=SharedScriptFactory([_answer("approve")]),
+        spec_replies=[_spec_reply(digest=digest, assumptions=_MIXED_ASSUMPTIONS_YAML)],
+    )
+
+    await h.driver.drive(CID)
+
+    summary = _digest_cards(h)[0].payload["details"]["summary"]
+    assert summary["what_the_machine_assumed"] == [
+        {
+            "assumption": "An unknown format is refused with a plain message.",
+            "why": "the request says refused, not how",
+            "id": "ASSUM-002",
+            "confidence": "low",
+        },
+        {
+            "assumption": "The version string comes from the build metadata.",
+            "why": "common practice; the input did not say",
+        },
+        {
+            "assumption": "The version is the same for every caller.",
+            "why": "nothing in the request varies it",
+            "id": "ASSUM-003",
+            "confidence": "medium",
+        },
+    ]
+
+
+@pytest.mark.asyncio
+async def test_confidence_comes_only_from_the_assumptions_file(
+    store: SqlitePlanningRunStore,
+) -> None:
+    """A confidence written on the digest entry is not read: the assumptions
+    file is the one source."""
+    digest = _MIXED_DIGEST_YAML.replace(
+        "  basis: nothing in the request varies it\n",
+        "  basis: nothing in the request varies it\n  confidence: low\n",
+    )
+    _queue(store)
+    h = _make_driver(
+        store,
+        subscriber_factory=SharedScriptFactory([_answer("approve")]),
+        spec_replies=[_spec_reply(digest=digest, assumptions=_MIXED_ASSUMPTIONS_YAML)],
+    )
+
+    await h.driver.drive(CID)
+
+    summary = _digest_cards(h)[0].payload["details"]["summary"]
+    assert [(a["id"], a["confidence"]) for a in summary["what_the_machine_assumed"]] == [
+        ("ASSUM-002", "low"),
+        ("ASSUM-001", "high"),
+        ("ASSUM-003", "medium"),
+    ]
 
 
 @pytest.mark.asyncio

@@ -855,7 +855,9 @@ def _assumption_confidences(assumptions_text: str | None) -> dict[str, str]:
         return {}
     try:
         parsed = yaml.safe_load(str(assumptions_text))
-    except yaml.YAMLError:
+    except Exception:  # noqa: BLE001 — the card never fails for this
+        # Not only yaml.YAMLError: PyYAML raises ValueError on text it parses,
+        # such as an unquoted impossible date (``generated: 2026-02-30``).
         return {}
     entries = parsed.get("assumptions") if isinstance(parsed, Mapping) else None
     found: dict[str, str] = {}
@@ -4868,8 +4870,8 @@ class PlanningRunDriver:
         # Each assumption's id and confidence, beside it (21 December 2026):
         # FEAT-B2BE's spec carried a low-confidence assumption that went
         # against its request, and nothing on the card said which assumptions
-        # the spec writer was unsure of. Confidence comes from the digest entry
-        # when it has one, else from the spec's own _assumptions.yaml by id.
+        # the spec writer was unsure of. Confidence has one source: the spec's
+        # own _assumptions.yaml, matched by id.
         labels: list[tuple[str, str]] = []
         for entry in digest_obj.get("assumptions") or []:
             if not isinstance(entry, Mapping):
@@ -4881,9 +4883,7 @@ class PlanningRunDriver:
                 }
             )
             ident = str(entry.get("id") or "").strip()
-            confidence = _plain_confidence(entry.get("confidence")) or (
-                (confidence_by_id or {}).get(ident, "") if ident else ""
-            )
+            confidence = (confidence_by_id or {}).get(ident, "") if ident else ""
             labels.append((ident, confidence))
         # Only when some confidence is known does the list change: then each
         # entry carries its id and confidence, and the unsure ones come first,
