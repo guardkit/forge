@@ -321,7 +321,9 @@ schema: 2
 # Release 2026.12.18-2 is that release with one change: a repair turn that follows a failed whole-feature check is
 # sent back while its own run of that check still fails, its reviewer sees the model server's refusal when there
 # was one, and the repair's instructions say so (GuardKit 992ca375). Other pins unchanged.
-version: 2026.12.18-2
+# Release 2026.12.21-1 is that release with one change: the spec card lists every assumption from the spec's
+# committed assumptions file (Forge 92da3d2d). Other pins unchanged.
+version: 2026.12.21-1
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -392,7 +394,7 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: 25c9de28f878e9c86776bef72101bd92f8c0f410
+    commit: 92da3d2d06ab5ee3d703d50e89aea05216258e4a
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
