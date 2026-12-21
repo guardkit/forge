@@ -732,6 +732,172 @@ async def test_the_card_is_one_sentence_per_example_in_plain_language(
         assert internal not in readable
 
 
+# The card's assumptions come from the spec's committed assumptions file, every
+# entry in file order; the digest is the fallback, exactly as before (21
+# December 2026: a digest named fewer assumptions than its file held, and the
+# one that mattered was never shown).
+
+_THREE_ASSUMPTIONS_YAML = (
+    "assumptions:\n"
+    "- id: ASSUM-001\n"
+    "  assumption: The version string comes from the build metadata.\n"
+    "  basis: common practice; the input did not say\n"
+    "- id: ASSUM-002\n"
+    "  assumption: An unknown format is refused with a plain message.\n"
+    "  basis: the request says refused, not how\n"
+    "- id: ASSUM-003\n"
+    "  assumption: The version is the same for every caller.\n"
+    "  basis: nothing in the request varies it\n"
+)
+
+_DIGEST_ROWS = [
+    {
+        "assumption": "The version string comes from the build metadata.",
+        "why": "common practice; the input did not say",
+    }
+]
+
+
+async def _card_assumptions_and_log(
+    store: SqlitePlanningRunStore, caplog: Any, reply: Any
+) -> tuple[list[dict[str, str]], list[str]]:
+    import logging
+
+    _queue(store)
+    h = _make_driver(
+        store, subscriber_factory=SharedScriptFactory([_answer("approve")]), spec_replies=[reply]
+    )
+    with caplog.at_level(logging.INFO, logger="forge.planning.driver"):
+        await h.driver.drive(CID)
+    lines = [r.getMessage() for r in caplog.records if "spec card assumptions" in r.getMessage()]
+    summary = _digest_cards(h)[0].payload["details"]["summary"]
+    return summary["what_the_machine_assumed"], lines
+
+
+@pytest.mark.asyncio
+async def test_the_card_lists_every_assumption_in_the_file_in_file_order(
+    store: SqlitePlanningRunStore, caplog: Any
+) -> None:
+    # The digest names one assumption; the file holds three.
+    rows, lines = await _card_assumptions_and_log(
+        store, caplog, _spec_reply(assumptions=_THREE_ASSUMPTIONS_YAML)
+    )
+    assert rows == [
+        {
+            "assumption": "The version string comes from the build metadata.",
+            "why": "common practice; the input did not say",
+        },
+        {
+            "assumption": "An unknown format is refused with a plain message.",
+            "why": "the request says refused, not how",
+        },
+        {
+            "assumption": "The version is the same for every caller.",
+            "why": "nothing in the request varies it",
+        },
+    ]
+    assert lines == [
+        f"spec card assumptions: 3 from the assumptions file; planning run {CID}"
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("assumptions_file", "reason"),
+    [
+        (None, "no assumptions file was written"),
+        ("assumptions: []\n", "the assumptions file's list is empty"),
+        ("assumptions: [this is: not: yaml\n", "the assumptions file is not valid YAML"),
+        # PyYAML reads this text and then raises ValueError on the date.
+        (
+            "generated: 2026-02-30\n" + _THREE_ASSUMPTIONS_YAML,
+            "the assumptions file is not valid YAML",
+        ),
+        ("assumptions: none written\n", "the assumptions file holds no list"),
+        ("", "the assumptions file holds no list"),
+        (
+            "assumptions:\n- id: ASSUM-001\n  basis: a reason with no assumption\n",
+            "no entry in the assumptions file has assumption text",
+        ),
+    ],
+    ids=[
+        "missing", "empty-list", "malformed", "impossible-date", "no-list", "empty-file", "no-text"
+    ],
+)
+async def test_without_a_usable_assumptions_file_the_card_uses_the_digest_as_before(
+    store: SqlitePlanningRunStore, caplog: Any, assumptions_file: str | None, reason: str
+) -> None:
+    reply = _spec_reply(assumptions=assumptions_file or "")
+    if assumptions_file is None:
+        del reply.role_output[f"{SLUG}_assumptions.yaml"]
+    rows, lines = await _card_assumptions_and_log(store, caplog, reply)
+    assert rows == _DIGEST_ROWS
+    assert lines == [
+        f"spec card assumptions: 1 from the digest, because {reason}; planning run {CID}"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_file_entry_without_assumption_text_is_left_out_and_counted(
+    store: SqlitePlanningRunStore, caplog: Any
+) -> None:
+    """A row with no assumption would be an empty line on the card, telling the
+    reader nothing; the entries around it are still listed, and the log line
+    says how many were left out."""
+    with_gap = _THREE_ASSUMPTIONS_YAML.replace(
+        "  assumption: An unknown format is refused with a plain message.\n", "  assumption: '  '\n"
+    )
+    rows, lines = await _card_assumptions_and_log(
+        store, caplog, _spec_reply(assumptions=with_gap)
+    )
+    assert [row["assumption"] for row in rows] == [
+        "The version string comes from the build metadata.",
+        "The version is the same for every caller.",
+    ]
+    assert lines == [
+        "spec card assumptions: 2 from the assumptions file, 1 left out "
+        f"(no assumption text); planning run {CID}"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_read_of_the_assumptions_file_falls_back_to_the_digest(
+    store: SqlitePlanningRunStore, caplog: Any
+) -> None:
+    class _AssumptionsUnreadable(RecordingGitRunner):
+        """The spec card's read of the assumptions file fails; later reads work."""
+
+        failed = False
+
+        async def read_file_from_branch(
+            self, *, repo_path: str, branch: str, file_path: str
+        ) -> str | None:
+            if file_path.endswith("_assumptions.yaml") and not self.failed:
+                self.failed = True
+                raise OSError("unreadable")
+            return await super().read_file_from_branch(
+                repo_path=repo_path, branch=branch, file_path=file_path
+            )
+
+    import logging
+
+    _queue(store)
+    h = _make_driver(
+        store,
+        subscriber_factory=SharedScriptFactory([_answer("approve")]),
+        spec_replies=[_spec_reply(assumptions=_THREE_ASSUMPTIONS_YAML)],
+        git=_AssumptionsUnreadable(),
+    )
+    with caplog.at_level(logging.INFO, logger="forge.planning.driver"):
+        await h.driver.drive(CID)
+    summary = _digest_cards(h)[0].payload["details"]["summary"]
+    assert summary["what_the_machine_assumed"] == _DIGEST_ROWS
+    assert (
+        "spec card assumptions: 1 from the digest, because the assumptions file could not be "
+        f"read; planning run {CID}"
+    ) in [r.getMessage() for r in caplog.records]
+
+
 @pytest.mark.asyncio
 async def test_digest_card_carries_target_repo(
     store: SqlitePlanningRunStore,

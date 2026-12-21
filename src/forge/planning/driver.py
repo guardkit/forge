@@ -840,6 +840,42 @@ def _card_assumptions(card: Mapping[str, Any] | None) -> list[tuple[str, str]]:
     return out
 
 
+def _file_assumption_rows(
+    assumptions_text: str | None,
+) -> tuple[list[dict[str, str]] | None, str, int]:
+    """The card's assumption rows from the spec's committed ``_assumptions.yaml``.
+
+    Returns ``(rows, reason, left_out)``. ``rows`` lists every entry in file
+    order, its ``assumption`` as the card's "assumption" and its ``basis`` as
+    the card's "why", the same two keys the digest gives. ``rows`` is ``None``
+    when the card must fall back to the digest, and ``reason`` then says why in
+    plain words. An entry with no assumption text is left out (an empty line
+    would tell the reader nothing) and counted in ``left_out``.
+    """
+    if assumptions_text is None:
+        return None, "the assumptions file could not be read", 0
+    try:
+        parsed = yaml.safe_load(str(assumptions_text))
+    except Exception:  # noqa: BLE001 — the card never fails for this
+        return None, "the assumptions file is not valid YAML", 0
+    entries = parsed.get("assumptions") if isinstance(parsed, Mapping) else None
+    if not isinstance(entries, list):
+        return None, "the assumptions file holds no list", 0
+    if not entries:
+        return None, "the assumptions file's list is empty", 0
+    rows: list[dict[str, str]] = []
+    left_out = 0
+    for entry in entries:
+        text = entry.get("assumption") if isinstance(entry, Mapping) else None
+        if text is None or not str(text).strip():
+            left_out += 1
+            continue
+        rows.append({"assumption": str(text), "why": str(entry.get("basis") or "")})
+    if not rows:
+        return None, "no entry in the assumptions file has assumption text", left_out
+    return rows, "", left_out
+
+
 def _card_sign_in_check(card: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
     """The sign-in question a digest card carries, or ``None`` when it carries none.
 
@@ -4227,14 +4263,59 @@ class PlanningRunDriver:
             committed_feature = await self._deps.git_runner.read_file_from_branch(
                 repo_path=repo_path, branch=branch, file_path=feature_rel
             )
+        # The card lists what the spec ASSUMED from the committed assumptions
+        # file, every entry in file order (21 December 2026): the model's own
+        # digest can name fewer than the file holds, and the one that mattered
+        # was then never shown. The digest is the fallback, exactly as before.
+        rows, reason, left_out = await self._committed_assumption_rows(
+            repo_path=repo_path, branch=branch, files=files
+        )
+        if rows is not None:
+            extra = f", {left_out} left out (no assumption text)" if left_out else ""
+            logger.info(
+                "spec card assumptions: %d from the assumptions file%s; planning run %s",
+                len(rows),
+                extra,
+                correlation_id,
+            )
+        else:
+            logger.info(
+                "spec card assumptions: %d from the digest, because %s; planning run %s",
+                sum(isinstance(e, Mapping) for e in (digest_obj.get("assumptions") or [])),
+                reason,
+                correlation_id,
+            )
         card = self._digest_review_card(
             correlation_id,
             digest_obj=digest_obj,
             feature_text=committed_feature or "",
             seed=seed,
             target_repo=target_repo,
+            assumption_rows=rows,
         )
         return dict(digest_obj), card
+
+    async def _committed_assumption_rows(
+        self, *, repo_path: str, branch: str, files: Mapping[str, str]
+    ) -> tuple[list[dict[str, str]] | None, str, int]:
+        """Read the committed ``_assumptions.yaml`` and turn it into card rows.
+
+        Found by suffix, as :meth:`_read_spec_triple` finds it, and read off
+        the planning branch like the ``.feature`` beside it. A missing or
+        unreadable file gives ``None`` and the reason; it never fails the run.
+        """
+        rel = next(
+            (str(r) for r in files if str(r).endswith(_SPEC_ASSUMPTIONS_SUFFIX)), None
+        )
+        if rel is None:
+            return None, "no assumptions file was written", 0
+        try:
+            text = await self._deps.git_runner.read_file_from_branch(
+                repo_path=repo_path, branch=branch, file_path=rel
+            )
+        except Exception:  # noqa: BLE001 — the card never fails for this
+            return None, "the assumptions file could not be read", 0
+        return _file_assumption_rows(text)
 
     def _record_spec_approved(
         self,
@@ -4768,6 +4849,7 @@ class PlanningRunDriver:
         feature_text: str,
         seed: Mapping[str, Any] | None = None,
         target_repo: str | None = None,
+        assumption_rows: Sequence[Mapping[str, str]] | None = None,
     ) -> dict[str, Any]:
         """The card the owner reads — PLAIN language, one sentence per example.
 
@@ -4812,15 +4894,19 @@ class PlanningRunDriver:
                 }
             )
         assumptions: list[dict[str, str]] = []
-        for entry in digest_obj.get("assumptions") or []:
-            if not isinstance(entry, Mapping):
-                continue
-            assumptions.append(
-                {
-                    "assumption": str(entry.get("text") or ""),
-                    "why": str(entry.get("basis") or ""),
-                }
-            )
+        if assumption_rows is not None:
+            # From the committed assumptions file (see :meth:`_spec_card`).
+            assumptions = [dict(row) for row in assumption_rows]
+        else:
+            for entry in digest_obj.get("assumptions") or []:
+                if not isinstance(entry, Mapping):
+                    continue
+                assumptions.append(
+                    {
+                        "assumption": str(entry.get("text") or ""),
+                        "why": str(entry.get("basis") or ""),
+                    }
+                )
         card: dict[str, Any] = {
             "checkpoint": _DIGEST_REVIEW_CHECKPOINT_TYPE,
             "title": "The spec is ready — here's what will be built",
