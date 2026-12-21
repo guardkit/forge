@@ -1736,6 +1736,13 @@ class SqliteLifecyclePersistence:
         The same query and forgiveness as the readers above."""
         return self._planning_plan_line(correlation_id, "plan_read_only_note")
 
+    def read_planning_task_ids_note(self, correlation_id: str | None) -> str | None:
+        """The plain line the planning run recorded when it left the plan's task
+        ids as the planner wrote them, or ``None`` (21 December 2026,
+        :mod:`forge.planning.own_task_ids`). Display only. The same query and
+        forgiveness as the readers above."""
+        return self._planning_plan_line(correlation_id, "plan_task_ids_note")
+
     def _planning_plan_line(self, correlation_id: str | None, key: str) -> str | None:
         """One plain line off the latest approved ``feature-plan`` record."""
         if not correlation_id:

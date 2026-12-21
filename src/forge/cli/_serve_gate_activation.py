@@ -304,7 +304,8 @@ def _planning_card_lines(sqlite_pool: Any, correlation_id: str | None) -> str | 
     """The plain lines the planning run left for the build gate's card, in
     order: the line about files the plan names that the builder may not
     change (13 December 2026: first, so it is not lost in the notes below),
-    the repository line, the plan review line, then the planner's own notes
+    the line about task names left as the planner wrote them (21 December
+    2026), the repository line, the plan review line, then the planner's own notes
     for the approver (step 2, 26 October 2026: display only).
     ``None`` when there are
     none. A ledger that cannot answer is no line: a card line must never stop
@@ -312,6 +313,7 @@ def _planning_card_lines(sqlite_pool: Any, correlation_id: str | None) -> str | 
     lines: list[str] = []
     for name in (
         "read_planning_read_only_note",
+        "read_planning_task_ids_note",
         "read_planning_repository_unavailable",
         "read_planning_plan_review_note",
         "read_planning_plan_advice_note",

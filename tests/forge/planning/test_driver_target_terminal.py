@@ -65,6 +65,10 @@ from nats_core.events import ApprovalResponsePayload
 from tests.forge.recorded_fetch_address import allow_local_remotes, origin_of
 
 CID = "tt-run-0001"
+#: The plan leg names every task of a new plan after the feature id it mints
+#: for the run, ``TASK-<code>-NNN`` in plan order (21 December 2026), so the
+#: committed branch carries these names whatever the stand-in plan writer chose.
+OWN_TASK = "TASK-" + __import__("hashlib").sha1(CID.encode("utf-8")).hexdigest()[:4].upper()
 PLAN_RUN_ID = f"plan-{CID}"
 ORIGINATOR = "U0RIGINATOR"
 TARGET_REPO = "guardkit/api_test"
@@ -1092,7 +1096,7 @@ async def test_full_round_trip_on_the_DEPLOYED_native_reply_shape(
     # YAML lives at .guardkit/features/<id>.yaml (the real 008 layout).
     feature_id = h.ctx["counters"]["last_feature_id"]
     assert f"id: {feature_id}" in _show(f".guardkit/features/{feature_id}.yaml")
-    assert "# task" in _show("tasks/backlog/stats-endpoint/TASK-STAT-001.md")
+    assert "# task" in _show(f"tasks/backlog/stats-endpoint/{OWN_TASK}-001.md")
     assert _show("validation.json") == ""  # the data channel never commits
 
     # The build trigger got the native feature YAML path.
@@ -2052,7 +2056,7 @@ async def test_auth_flagged_seed_confirmed_resumes_exactly_as_unflagged(
     assert h.ctx["counters"]["build_trigger"] == 1
 
     branch = f"planning/{CID}"
-    for task_id in ("TASK-VER-001", "TASK-VER-002", "TASK-VER-003"):
+    for task_id in (f"{OWN_TASK}-001", f"{OWN_TASK}-002", f"{OWN_TASK}-003"):
         raw = subprocess.run(
             ["git", "show", f"{branch}:qa/pass-bar-{task_id}.yaml"],
             cwd=repo,
@@ -2205,7 +2209,7 @@ async def test_auth_door_rejected_takes_the_honest_terminal(
 
     # No qa/pass-bar file landed on the branch.
     show = subprocess.run(
-        ["git", "show", f"planning/{CID}:qa/pass-bar-TASK-VER-001.yaml"],
+        ["git", "show", f"planning/{CID}:qa/pass-bar-{OWN_TASK}-001.yaml"],
         cwd=repo,
         capture_output=True,
         text=True,
@@ -2535,7 +2539,7 @@ async def test_auth_door_defer_is_named_never_reported_as_silence(
 
     # No bar landed on the branch and no idempotency sentinel was written.
     show = subprocess.run(
-        ["git", "show", f"planning/{CID}:qa/pass-bar-TASK-VER-001.yaml"],
+        ["git", "show", f"planning/{CID}:qa/pass-bar-{OWN_TASK}-001.yaml"],
         cwd=repo,
         capture_output=True,
         text=True,
@@ -2584,7 +2588,7 @@ async def test_round19_authless_seed_mints_three_validated_bars(
 
     plan_sha = _leg_sha(store, "feature-plan")
     assert plan_sha
-    for task_id in ("TASK-VER-001", "TASK-VER-002", "TASK-VER-003"):
+    for task_id in (f"{OWN_TASK}-001", f"{OWN_TASK}-002", f"{OWN_TASK}-003"):
         raw = _show(f"qa/pass-bar-{task_id}.yaml")
         assert raw, f"{task_id} bar not on the branch"
         bar = yaml.safe_load(raw)
@@ -2818,7 +2822,7 @@ async def test_f2_derivable_seed_registers_gate_as_one_commit_before_build(
     assert entry["path"] == "qa/gates/version_endpoint_gate.py"
     assert entry["target"]["base_url_env"] == "API_TEST_BASE_URL"
     assert entry["target"]["environment_id"] == "local"
-    assert entry["pass_bar_ref"] == "qa/pass-bar-TASK-VER-001.yaml"
+    assert entry["pass_bar_ref"] == f"qa/pass-bar-{OWN_TASK}-001.yaml"
     assert entry["preconditions"] == ["suite_vs_ledger"]
     assert entry["preflight"] == ["tool_imports", "base_url_reachable"]
     assert entry["evidence_dir_pattern"] == "qa/gates/evidence/{run_id}"
@@ -4640,7 +4644,7 @@ async def test_documentation_task_bar_lands_narrowed_on_the_branch(
             text=True,
         ).stdout
 
-    feature_bar_raw = _show("qa/pass-bar-TASK-VER-001.yaml")
+    feature_bar_raw = _show(f"qa/pass-bar-{OWN_TASK}-001.yaml")
     feature_bar = yaml.safe_load(feature_bar_raw)
     _assert_pass_bar_schema(feature_bar)
     assert driver_module._DOCS_BAR_NOTE_MARKER not in feature_bar_raw
@@ -4649,11 +4653,12 @@ async def test_documentation_task_bar_lands_narrowed_on_the_branch(
         "version-endpoint-AC-002",
     ]
 
-    docs_bar_raw = _show("qa/pass-bar-TASK-VER-004.yaml")
+    # TASK-VER-004 is the plan's second task, so it is named {OWN_TASK}-002.
+    docs_bar_raw = _show(f"qa/pass-bar-{OWN_TASK}-002.yaml")
     docs_bar = yaml.safe_load(docs_bar_raw)
     _assert_pass_bar_schema(docs_bar)
     assert driver_module._DOCS_BAR_NOTE_MARKER in docs_bar_raw
-    assert "TASK-VER-004-update-docs.md" in docs_bar_raw
+    assert f"{OWN_TASK}-002-update-docs.md" in docs_bar_raw
     assert [c["text"] for c in docs_bar["criteria"]] == [
         "The version endpoint is documented",
         "An example request is shown",
@@ -4662,7 +4667,7 @@ async def test_documentation_task_bar_lands_narrowed_on_the_branch(
 
     # The leg receipt names which bars were narrowed, without opening them.
     assert _leg_details(store, "qa-pass-bars")["documentation_tasks"] == [
-        "TASK-VER-004"
+        f"{OWN_TASK}-002"
     ]
 
 

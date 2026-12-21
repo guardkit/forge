@@ -55,6 +55,7 @@ from tests.forge.deploy_sidecar._fake_guardkit import (
 )
 from tests.forge.planning.test_driver_target_terminal import (
     CID,
+    OWN_TASK,
     _ROUND19_SEED_AUTHLESS,
     _commit_repo_routing_law,
     _drive_to_failure,
@@ -418,6 +419,6 @@ async def test_a_whole_run_for_a_sandbox_repository_reaches_the_build_queue(
     feature_id = _leg_details(store, "feature-plan")["feature_id"]
     assert git_show(repo, branch, "features/version-endpoint/version-endpoint.feature")
     assert git_show(repo, branch, _plan_yaml_rel(feature_id))
-    assert git_show(repo, branch, "qa/pass-bar-TASK-VER-001.yaml")
+    assert git_show(repo, branch, f"qa/pass-bar-{OWN_TASK}-001.yaml")
     assert git_show(repo, branch, "qa/gates/version_endpoint_gate.py")
     assert _error_cards(h) == []

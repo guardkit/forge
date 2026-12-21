@@ -164,6 +164,7 @@ from forge.planning.revision import (
     normalize_assumptions,
     parse_dispositions,
 )
+from forge.planning.own_task_ids import PLAN_TASK_IDS_NOTE_KEY, own_task_ids
 from forge.planning.run_store import SqlitePlanningRunStore, TransitionRefused
 from forge.planning.states import PlanningState
 from forge.planning.target_repos import format_known_repos
@@ -1256,6 +1257,9 @@ class _PlanAttempt:
     #: lines first), shown on the build card as information for the approver
     #: (step 2, 26 October 2026). Display only: nothing reads them to decide.
     plan_advice: tuple[str, ...] = ()
+    #: Why the plan's task ids were left as the planner wrote them, as one
+    #: line for the build card (21 December 2026); ``None`` otherwise.
+    task_ids_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -5409,6 +5413,14 @@ class PlanningRunDriver:
         # left ``feature_files:`` out: Forge committed that file one leg
         # earlier and is the party that knows it.
         files = self._with_feature_files(files, feature_id, spec_feature_paths)
+        # Task ids taken from the feature's own id (21 December 2026): the
+        # plan writer chooses task names itself and has twice used an earlier
+        # feature's. Only this run's files change; nothing is refused.
+        task_ids = own_task_ids(files, feature_id)
+        files = task_ids.files
+        logger.info(
+            "task ids: %s; planning run %s", task_ids.log_text(), correlation_id
+        )
         git_runner = self._git_runner_for(target_repo)
         try:
             (
@@ -5455,10 +5467,14 @@ class PlanningRunDriver:
             review_refused=review_refused,
             plan_advice=tuple(
                 sorted(
-                    (text for _rule, text in self._plan_advice_items(role_output)),
+                    (
+                        task_ids.rewrite(text)
+                        for _rule, text in self._plan_advice_items(role_output)
+                    ),
                     key=lambda line: not line.startswith(_MISSING_PREREQUISITE),
                 )
             ),
+            task_ids_note=task_ids.card_line(),
         )
 
     @staticmethod
@@ -5670,6 +5686,10 @@ class PlanningRunDriver:
         )
         if read_only_note:
             details[PLAN_READ_ONLY_NOTE_KEY] = read_only_note
+        if attempt.task_ids_note:
+            # A plan whose task ids were left as written (21 December 2026):
+            # a line of fact for the card, never a refusal.
+            details[PLAN_TASK_IDS_NOTE_KEY] = attempt.task_ids_note
         unavailable_line = self._repository_unavailable_line(correlation_id)
         if unavailable_line is not None:
             # Read by the build gate (the 1 October planner fix): the card the person
