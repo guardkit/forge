@@ -840,6 +840,35 @@ def _card_assumptions(card: Mapping[str, Any] | None) -> list[tuple[str, str]]:
     return out
 
 
+def _plain_confidence(value: Any) -> str:
+    """One assumption's confidence as the spec wrote it, lower case; "" when absent."""
+    return str(value).strip().lower() if isinstance(value, str) else ""
+
+
+def _assumption_confidences(assumptions_text: str | None) -> dict[str, str]:
+    """Each assumption's confidence from the spec's ``_assumptions.yaml``, by id.
+
+    Empty when the file is absent, cannot be read, or gives no confidence: the
+    card is then built exactly as it was before confidence was shown on it.
+    """
+    if not assumptions_text or not str(assumptions_text).strip():
+        return {}
+    try:
+        parsed = yaml.safe_load(str(assumptions_text))
+    except yaml.YAMLError:
+        return {}
+    entries = parsed.get("assumptions") if isinstance(parsed, Mapping) else None
+    found: dict[str, str] = {}
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, Mapping):
+            continue
+        ident = str(entry.get("id") or "").strip()
+        confidence = _plain_confidence(entry.get("confidence"))
+        if ident and confidence:
+            found[ident] = confidence
+    return found
+
+
 def _card_sign_in_check(card: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
     """The sign-in question a digest card carries, or ``None`` when it carries none.
 
@@ -4227,12 +4256,35 @@ class PlanningRunDriver:
             committed_feature = await self._deps.git_runner.read_file_from_branch(
                 repo_path=repo_path, branch=branch, file_path=feature_rel
             )
+        # The spec's _assumptions.yaml carries each assumption's confidence,
+        # which the digest does not; read the committed copy, falling back to
+        # the one just written. Anything unreadable leaves the card as it was.
+        assumptions_text: str | None = None
+        assumptions_rel = next(
+            (str(rel) for rel in files if str(rel).endswith(_SPEC_ASSUMPTIONS_SUFFIX)),
+            None,
+        )
+        if assumptions_rel:
+            try:
+                assumptions_text = await self._deps.git_runner.read_file_from_branch(
+                    repo_path=repo_path, branch=branch, file_path=assumptions_rel
+                )
+            except Exception:  # noqa: BLE001 — the card never fails for this
+                logger.warning(
+                    "planning run %s: could not read %s for the spec card's "
+                    "assumption confidence",
+                    correlation_id,
+                    assumptions_rel,
+                )
+            if not assumptions_text:
+                assumptions_text = files.get(assumptions_rel)
         card = self._digest_review_card(
             correlation_id,
             digest_obj=digest_obj,
             feature_text=committed_feature or "",
             seed=seed,
             target_repo=target_repo,
+            confidence_by_id=_assumption_confidences(assumptions_text),
         )
         return dict(digest_obj), card
 
@@ -4768,6 +4820,7 @@ class PlanningRunDriver:
         feature_text: str,
         seed: Mapping[str, Any] | None = None,
         target_repo: str | None = None,
+        confidence_by_id: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         """The card the owner reads — PLAIN language, one sentence per example.
 
@@ -4812,6 +4865,12 @@ class PlanningRunDriver:
                 }
             )
         assumptions: list[dict[str, str]] = []
+        # Each assumption's id and confidence, beside it (21 December 2026):
+        # FEAT-B2BE's spec carried a low-confidence assumption that went
+        # against its request, and nothing on the card said which assumptions
+        # the spec writer was unsure of. Confidence comes from the digest entry
+        # when it has one, else from the spec's own _assumptions.yaml by id.
+        labels: list[tuple[str, str]] = []
         for entry in digest_obj.get("assumptions") or []:
             if not isinstance(entry, Mapping):
                 continue
@@ -4821,6 +4880,24 @@ class PlanningRunDriver:
                     "why": str(entry.get("basis") or ""),
                 }
             )
+            ident = str(entry.get("id") or "").strip()
+            confidence = _plain_confidence(entry.get("confidence")) or (
+                (confidence_by_id or {}).get(ident, "") if ident else ""
+            )
+            labels.append((ident, confidence))
+        # Only when some confidence is known does the list change: then each
+        # entry carries its id and confidence, and the unsure ones come first,
+        # the rest in the spec's own order. With none known the card is built
+        # exactly as it was.
+        if any(confidence for _, confidence in labels):
+            for item, (ident, confidence) in zip(assumptions, labels):
+                if ident:
+                    item["id"] = ident
+                if confidence:
+                    item["confidence"] = confidence
+            assumptions = [a for a in assumptions if a.get("confidence") == "low"] + [
+                a for a in assumptions if a.get("confidence") != "low"
+            ]
         card: dict[str, Any] = {
             "checkpoint": _DIGEST_REVIEW_CHECKPOINT_TYPE,
             "title": "The spec is ready — here's what will be built",
