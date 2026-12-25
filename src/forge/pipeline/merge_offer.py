@@ -73,6 +73,7 @@ __all__ = [
     "AfterDeployCheckSkip",
     "CHECK_COULD_NOT_RUN",
     "CHECK_RAN",
+    "CHECK_RAN_AND_PASSED",
     "CODE_CHECKS_FOR_ANOTHER_FEATURE",
     "CODE_CHECKS_UNAVAILABLE",
     "EVIDENCE_UNAVAILABLE",
@@ -87,6 +88,7 @@ __all__ = [
     "MergeOfferService",
     "NO_AFTER_DEPLOY_CHECK_SENTENCE",
     "NO_CHECK_DECLARED",
+    "NO_EXAMPLE_NAMED",
     "NO_NOT_CHECKED_LIST",
     "SKIP_NO_ENDPOINT_NAMED",
     "SKIP_NO_PASS_BARS",
@@ -364,6 +366,15 @@ CHECK_RAN_AND_FAILED: str = (
 #: An empty list is a statement; a list that is not there is not one, and the
 #: difference has to be on the card or an absence reads as a clean run.
 NO_NOT_CHECKED_LIST: str = "Its not-checked list could not be read."
+
+#: Said instead of "ran" and "it left nothing on its not-checked list" when a
+#: check that passed left an empty not-checked list but named none of the
+#: feature's examples it ran (25 December 2026). The record carries an empty
+#: list either way, so "left nothing" said more than the check did.
+CHECK_RAN_AND_PASSED: str = (
+    "The project's check of the finished feature ran and passed."
+)
+NO_EXAMPLE_NAMED: str = "It did not say which of the feature's examples it ran."
 
 #: Said when the summary of the checks inside the build could not be read at
 #: all (21 September 2026, the Stage C review). GuardKit writes that summary
@@ -1009,6 +1020,11 @@ def _what_was_checked(
         opening = CHECK_RAN
         state = "ran"
 
+    covered = record.get("scenarios_covered")
+    names_an_example = isinstance(covered, list) and any(
+        _tidy(name) for name in covered
+    )
+
     head = [opening]
     if not_checked_count:
         head.append(
@@ -1018,6 +1034,10 @@ def _what_was_checked(
                 _NOT_CHECKED_LINE_CHARS,
             )
         )
+    elif opening == CHECK_RAN and carries_not_checked and not names_an_example:
+        # A pass with an empty list that names no example it ran says only
+        # that it ran and passed (25 December 2026).
+        head = [CHECK_RAN_AND_PASSED, NO_EXAMPLE_NAMED]
     elif state == "ran":
         # An empty list is the project saying "nothing was left unchecked".
         # A list that is not there says nothing at all, and the two must not

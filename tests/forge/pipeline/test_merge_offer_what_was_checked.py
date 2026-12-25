@@ -41,6 +41,7 @@ from forge.pipeline import merge_offer as merge_offer_module
 from forge.pipeline.merge_offer import (
     CHECK_COULD_NOT_RUN,
     CHECK_RAN,
+    CHECK_RAN_AND_PASSED,
     CODE_CHECKS_UNAVAILABLE,
     CUT_MARK,
     EVIDENCE_UNAVAILABLE,
@@ -48,6 +49,7 @@ from forge.pipeline.merge_offer import (
     FINISHED_FEATURE_DETAILS_KEY,
     MERGE_OFFER_TARGET_IDENTIFIER,
     NO_CHECK_DECLARED,
+    NO_EXAMPLE_NAMED,
     NO_NOT_CHECKED_LIST,
     MergeOfferService,
     read_what_was_checked,
@@ -206,8 +208,10 @@ class TestNotCheckedIsNeverAPass:
         assert "Not checked: 2" in said.text
 
     def test_nothing_unchecked_is_said_plainly_and_claims_nothing(self) -> None:
+        # This record names no example it ran, so since 25 December 2026 the
+        # card says only that the check ran and passed.
         said = what_was_checked(a_record(not_checked=[], not_checked_total=0))
-        assert "It left nothing on its not-checked list." in said.text
+        assert NO_EXAMPLE_NAMED in said.text
         assert "Not checked:" not in said.text
 
     def test_a_check_that_ran_and_did_not_pass_is_not_worded_as_a_pass(self) -> None:
@@ -272,6 +276,76 @@ class TestARecordThatSaysNothingClaimsNothing:
         said = what_was_checked(record)
         assert NO_NOT_CHECKED_LIST in said.text
         assert "It left nothing on its not-checked list." not in said.text
+
+
+class TestAPassThatNamesNoExampleSaysOnlyThatItPassed:
+    """Added 25 December 2026.
+
+    A check that passed, left an empty not-checked list and named none of
+    the feature's examples it ran used to read "It left nothing on its
+    not-checked list." The record carries an empty list either way, so that
+    said more than the check did. It now says only that it ran and passed.
+    Every other case keeps its words exactly.
+    """
+
+    @pytest.mark.parametrize(
+        "covered",
+        [[], ["", "   "], "an example title", None, "absent"],
+    )
+    def test_a_pass_naming_no_example_says_so(self, covered: Any) -> None:
+        record = a_record(not_checked=[], observations=[])
+        if covered == "absent":
+            record.pop("scenarios_covered")
+        else:
+            record["scenarios_covered"] = covered
+        said = what_was_checked(record)
+        assert said.state == "ran"
+        assert said.lines == (
+            "The project's check of the finished feature ran and passed.",
+            "It did not say which of the feature's examples it ran.",
+            CODE_CHECKS_UNAVAILABLE,
+        )
+        assert said.lines[:2] == (CHECK_RAN_AND_PASSED, NO_EXAMPLE_NAMED)
+        assert "left nothing on its not-checked list" not in said.text
+
+    def test_a_pass_naming_examples_keeps_todays_words(self) -> None:
+        said = what_was_checked(
+            a_record(
+                not_checked=[],
+                observations=[],
+                scenarios_covered=["a first made-up example", "a second one"],
+            )
+        )
+        assert said.lines == (
+            "The project's check of the finished feature ran.",
+            "It left nothing on its not-checked list.",
+            CODE_CHECKS_UNAVAILABLE,
+        )
+
+    def test_a_check_that_could_not_run_keeps_todays_words(self) -> None:
+        said = what_was_checked(
+            a_record(
+                status="could_not_run",
+                could_not_run_reason="there is no container runtime here",
+                not_checked=[],
+                observations=[],
+            )
+        )
+        assert said.lines == (
+            "The project's check of the finished feature could not run: "
+            "there is no container runtime here",
+            CODE_CHECKS_UNAVAILABLE,
+        )
+
+    def test_a_pass_with_no_not_checked_list_keeps_todays_words(self) -> None:
+        record = a_record(observations=[])
+        record.pop("not_checked")
+        said = what_was_checked(record)
+        assert said.lines == (
+            "The project's check of the finished feature ran.",
+            "Its not-checked list could not be read.",
+            CODE_CHECKS_UNAVAILABLE,
+        )
 
 
 class TestObservations:
