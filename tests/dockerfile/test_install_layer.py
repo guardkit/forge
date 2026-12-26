@@ -1045,7 +1045,7 @@ class TestTheCodeSearchPrograms:
     PROGRAMS = (
         ("RIPGREP", "15.2.0", "800b1e7206afe799dfb5a6901f23147cfaabe0e52210538100f61e86e1740915"),
         ("AST_GREP", "0.50.0", "3a4ad22dd1dca7a4900a173de65885578617af57fa13dd93b8d345d6b352770e"),
-        ("PROBE", "0.6.0-rc341", "4fa43d6259428727444f7b2415f407e0697e0da8424ded3a16b7784832773032"),
+        ("PROBE", "0.6.0-rc356", "2ef2f31c60e47627679c62082494a064b4b35291e894be4b95ae00a54022a8db"),
     )
 
     @pytest.mark.parametrize(("name", "version", "digest"), PROGRAMS)
