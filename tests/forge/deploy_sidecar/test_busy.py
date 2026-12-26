@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import urllib.request
 from typing import Any
 
@@ -75,7 +76,14 @@ def test_a_request_in_progress_is_listed_until_it_answers() -> None:
         assert "SECRET" not in json.dumps(body)  # only the route and repository
         release.set()
         caller.join(5)
+        # The helper writes its answer and only then stops listing the
+        # request, so the caller can hold the answer a moment before the
+        # list is empty. Ask for up to five seconds; still listed then fails.
+        deadline = time.monotonic() + 5
         status, body = _get(server, BUSY_ROUTE)
+        while body["executing"] and time.monotonic() < deadline:
+            time.sleep(0.02)
+            status, body = _get(server, BUSY_ROUTE)
         assert body["executing"] == []
     finally:
         release.set()
