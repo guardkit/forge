@@ -331,7 +331,10 @@ schema: 2
 # file tools reaches the files again (guardkitfactory bbb105cc); and the merge card says a check ran and passed and
 # did not say which examples it ran, where it used to say it left nothing unchecked (Forge 538b5475). Other pins
 # unchanged.
-version: 2026.12.26-1
+# Release 2026.12.26-2 is that release with one change: the merge card names a task the build set aside for a
+# person, with its title, on any card (Forge 612f1487, with a cited-lines fix at 60be6586 and a test-only timing
+# fix at 42503088). Other pins unchanged.
+version: 2026.12.26-2
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -402,7 +405,7 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: db11654659f1a54c37713f4c6016b5a10a2f69d7
+    commit: 42503088ef1284008548e0efb46d418d2be772f5
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
