@@ -215,7 +215,7 @@ class TestTheRunnerFinishesOnTheApprovedBranch:
         # The unapproved work stays where it was.
         assert _git(repo_root, "rev-parse", f"autobuild/{FEATURE_ID}") == task_b
         assert snap["tasks_not_included"] == [
-            {"id": "TASK-B", "status": "failed", "final_decision": "timeout"}
+            {"id": "TASK-B", "status": "failed", "final_decision": "timeout", "title": None}
         ]
         assert (snap["tasks_completed"], snap["tasks_failed"]) == (1, 1)
 
@@ -313,7 +313,7 @@ class TestOneCardAndOneMergeHoldOnlyTheApprovedTasks:
         assert offer["candidate_sha"] == task_a
         assert pool.get_build_row(BUILD_ID).merge_branch == APPROVED
         assert offer["tasks_not_included"] == [
-            {"id": "TASK-B", "status": "failed", "final_decision": "timeout"}
+            {"id": "TASK-B", "status": "failed", "final_decision": "timeout", "title": None}
         ]
         assert offer["change_basis"] == "merge-base"
         assert f"{FEATURE_ID}.txt" in offer["change_summary"]

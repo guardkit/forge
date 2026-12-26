@@ -1447,18 +1447,21 @@ def _tasks_not_included(
 ) -> list[dict[str, str | None]] | str:
     """The tasks the build did not complete, as the card's details list them.
 
-    ``[{"id", "status", "final_decision"}]`` from the build's own ledger, or
+    ``[{"id", "status", "final_decision", "title"}]`` from the build's own
+    ledger (``title`` is ``None`` when the ledger names none), or
     :data:`TASK_LIST_NOT_AVAILABLE` when there is no readable ledger.
     """
     ledger = build_monitor.read_feature_ledger(run_cwd, feature_id)
     if ledger is None:
         return TASK_LIST_NOT_AVAILABLE
     results = build_monitor.read_task_results(run_cwd, feature_id)
+    titles = dict(ledger.task_titles)
     return [
         {
             "id": task_id,
             "status": status,
             "final_decision": results.get(task_id, (None, None))[0],
+            "title": titles.get(task_id),
         }
         for task_id, status in ledger.task_statuses
         if status != "completed"

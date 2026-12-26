@@ -1695,6 +1695,33 @@ def card_line_about_tasks_not_included(not_included: Any) -> str:
     return f"Not included: {named}. Approving merges only the approved tasks."
 
 
+def card_line_about_tasks_left_for_a_person(not_included: Any) -> str:
+    """The card's line naming the tasks GuardKit set aside for a person, or "".
+
+    A task set aside has status and final decision both ``deferred`` (26
+    December 2026). Each is named by its id and, when the ledger gives one
+    other than the id, its title.
+    """
+    if not isinstance(not_included, list):
+        return ""
+    named = [
+        f"{task.get('id')} ({task.get('title')})"
+        if task.get("title") and task.get("title") != task.get("id")
+        else str(task.get("id"))
+        for task in not_included
+        if isinstance(task, Mapping)
+        and task.get("status") == "deferred"
+        and task.get("final_decision") == "deferred"
+    ]
+    if not named:
+        return ""
+    these, them = ("this task", "it") if len(named) == 1 else ("these tasks", "them")
+    return (
+        f"Left for a person: {', '.join(named)}. The build did not do {these}; "
+        f"a person does {them} after the merge."
+    )
+
+
 class _RowWithBranch:
     """A build row read with the approved branch in place of its own column."""
 
@@ -2297,6 +2324,10 @@ class MergeOfferService:
                 lines.append(unreviewed)
             if approved_branch is not None:
                 lines.append(card_line_about_tasks_not_included(not_included))
+            # A TASK LEFT FOR A PERSON (26 December 2026), on any card.
+            left_for_a_person = card_line_about_tasks_left_for_a_person(not_included)
+            if left_for_a_person:
+                lines.append(left_for_a_person)
             if retention_advice:
                 lines.append(retention_advice)
             if supplied:

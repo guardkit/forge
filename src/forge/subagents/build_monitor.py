@@ -200,8 +200,10 @@ DEFAULT_ESTIMATE_TIMEOUT_FACTOR: float = 1.5
 #: Statuses that mean a task can no longer be burning a per-task budget. Any
 #: other status (including an unknown one) is treated as still in flight — the
 #: safe direction, since it can only make W larger.
+#: ``deferred`` is a task GuardKit set aside for a person before any work
+#: (26 December 2026): it runs nothing, so it cannot be burning a budget.
 TERMINAL_TASK_STATUSES: frozenset[str] = frozenset(
-    {"completed", "failed", "skipped", "cancelled", "blocked"}
+    {"completed", "failed", "skipped", "cancelled", "blocked", "deferred"}
 )
 
 #: Floor on the window slack (design §b: ``slack = max(2 × interval, 120s)``).
@@ -769,6 +771,9 @@ class FeatureLedger:
     #: guardkit moves task files between state directories as they run, so
     #: :func:`find_task_file` falls back to guardkit's own search.
     task_files: tuple[tuple[str, str], ...] = ()
+    #: ``(task_id, name)`` for every task the ledger gives a name, so the merge
+    #: card can say which task was left for a person (26 December 2026).
+    task_titles: tuple[tuple[str, str], ...] = ()
 
     def fingerprint(self) -> tuple[Any, ...]:
         """The content-bearing view compared across polls."""
@@ -836,6 +841,7 @@ def read_feature_ledger(root: Path, feature_id: str) -> FeatureLedger | None:
     in_progress: list[str] = []
     estimates: list[tuple[str, float]] = []
     files: list[tuple[str, str]] = []
+    titles: list[tuple[str, str]] = []
     tasks = data.get("tasks")
     if isinstance(tasks, list):
         for entry in tasks:
@@ -854,6 +860,9 @@ def read_feature_ledger(root: Path, feature_id: str) -> FeatureLedger | None:
             file_path = entry.get("file_path")
             if isinstance(file_path, str) and file_path.strip():
                 files.append((task_id, file_path.strip()))
+            name = entry.get("name")
+            if isinstance(name, str) and name.strip():
+                titles.append((task_id, name.strip()))
 
     completed_waves = execution.get("completed_waves")
     completed_wave_count = (
@@ -870,6 +879,7 @@ def read_feature_ledger(root: Path, feature_id: str) -> FeatureLedger | None:
         raw_task_timeout_seconds=_as_optional_float(data.get("task_timeout")),
         task_estimates=tuple(sorted(estimates)),
         task_files=tuple(sorted(files)),
+        task_titles=tuple(sorted(titles)),
     )
 
 
