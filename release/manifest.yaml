@@ -325,7 +325,13 @@ schema: 2
 # committed assumptions file (Forge 92da3d2d). Other pins unchanged.
 # Release 2026.12.21-2 is that release with one change: every task of a new plan is named after the feature's own id,
 # and an id written in italics is still read as that id (Forge d4809626). Other pins unchanged.
-version: 2026.12.21-2
+# Release 2026.12.26-1 is that release with three changes: code search no longer aborts when it shortens a line
+# and the cut falls inside a multi-byte character (Probe 0.6.0-rc356 in the image, Forge db116546, and the same
+# version name in guardkitfactory 7f9a7005 with its tests at 84d69f1b); a case-insensitive search by the builder's
+# file tools reaches the files again (guardkitfactory bbb105cc); and the merge card says a check ran and passed and
+# did not say which examples it ran, where it used to say it left nothing unchecked (Forge 538b5475). Other pins
+# unchanged.
+version: 2026.12.26-1
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -396,7 +402,7 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: d4809626789d17efa57a249822e30caa78009518
+    commit: db11654659f1a54c37713f4c6016b5a10a2f69d7
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
@@ -416,7 +422,7 @@ repositories:
   - name: guardkitfactory
     url: https://github.com/guardkit/guardkitfactory.git
     branch: main
-    commit: 14fa3054a9c240e6bffd91541a4d2f20709ccba3
+    commit: 84d69f1b891b20f9212a7bc9ed9631ef33762a1b
     role: named-context
   # THE SIXTH REPOSITORY (25 September 2026). It is a named context like the
   # four above — the jarvis image is built from ITS clone, at this pin, and
