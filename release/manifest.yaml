@@ -334,7 +334,12 @@ schema: 2
 # Release 2026.12.26-2 is that release with one change: the merge card names a task the build set aside for a
 # person, with its title, on any card (Forge 612f1487, with a cited-lines fix at 60be6586 and a test-only timing
 # fix at 42503088). Other pins unchanged.
-version: 2026.12.26-2
+# Release 2026.12.27-2 is that release with two changes, both in the memory service: a single text the embedding
+# server refuses as too long is cut to fit and sent again, and the memory door says so when it still cannot
+# (fleet-memory 2ddae0a6); and a write the memory door has started runs to its end when its caller stops waiting
+# (fleet-memory 5c8ccd35). Forge fe192cbe differs from the last pin by release files only. Other pins unchanged.
+# (Images named 2026.12.27-1 were built with the first change only and were never installed.)
+version: 2026.12.27-2
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -405,7 +410,7 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: 42503088ef1284008548e0efb46d418d2be772f5
+    commit: fe192cbe03cbe67814a35b1b13808959cebf009a
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
@@ -420,7 +425,7 @@ repositories:
   - name: fleet-memory
     url: https://github.com/guardkit/fleet-memory.git
     branch: main
-    commit: 24540c66f324794e7779099a12f5be1d353ddad5
+    commit: 5c8ccd3505be8994808e834d602f17017aa23e8f
     role: named-context
   - name: guardkitfactory
     url: https://github.com/guardkit/guardkitfactory.git
