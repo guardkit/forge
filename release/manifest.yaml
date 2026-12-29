@@ -339,7 +339,14 @@ schema: 2
 # (fleet-memory 2ddae0a6); and a write the memory door has started runs to its end when its caller stops waiting
 # (fleet-memory 5c8ccd35). Forge fe192cbe differs from the last pin by release files only. Other pins unchanged.
 # (Images named 2026.12.27-1 were built with the first change only and were never installed.)
-version: 2026.12.27-2
+# Release 2026.12.29-1 is that release with two repositories moved. GuardKit a5f8945a: the end review reads a FAULT
+# line whose place says more than one number and counts the lines it still refuses (4deb249a); a deferred hand-over
+# task no longer switches off the end review and the root check (81dd3d5e); and the read of what a builder changed
+# keeps the index copy's file time, so an edit that leaves a file the same size is still read (ef4f7148, tests
+# a5f8945a). guardkitfactory df49d180: a reviewer keeps its first message when its conversation is shortened.
+# Forge d5d155e9 differs from the last pin by release files only. Other pins unchanged; the memory service's code
+# is as in 2026.12.27-2.
+version: 2026.12.29-1
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -410,12 +417,12 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: fe192cbe03cbe67814a35b1b13808959cebf009a
+    commit: d5d155e99dd63159c0b976603c96cb01a46b5517
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
     branch: main
-    commit: 992ca375c89a5639e4a4765ae57eac7180b950a1
+    commit: a5f8945aaf29923cca5fb8cafe4305d6dbf09bd9
     role: named-context
   - name: nats-core
     url: https://github.com/guardkit/nats-core.git
@@ -430,7 +437,7 @@ repositories:
   - name: guardkitfactory
     url: https://github.com/guardkit/guardkitfactory.git
     branch: main
-    commit: 84d69f1b891b20f9212a7bc9ed9631ef33762a1b
+    commit: df49d180b4160b24449b78391f5724235f0de63d
     role: named-context
   # THE SIXTH REPOSITORY (25 September 2026). It is a named context like the
   # four above — the jarvis image is built from ITS clone, at this pin, and
