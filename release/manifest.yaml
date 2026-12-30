@@ -346,7 +346,12 @@ schema: 2
 # a5f8945a). guardkitfactory df49d180: a reviewer keeps its first message when its conversation is shortened.
 # Forge d5d155e9 differs from the last pin by release files only. Other pins unchanged; the memory service's code
 # is as in 2026.12.27-2.
-version: 2026.12.29-1
+# Release 2026.12.30-1 is that release with one repository moved. GuardKit ae7d1d4e: the end review's "What to
+# report" gives the reviewer the standard its faults are judged by, says that the rules add up (a broken clause of
+# the request is reported whatever reason is given for it) and says to read each clause by all of its words.
+# Forge aa7a942d differs from the last pin by release files only. Other pins unchanged; the memory service's
+# code is as in 2026.12.27-2.
+version: 2026.12.30-1
 
 # The one image this repository's own operator scripts mean by "the release
 # image" (ops/forge-prod-recreate.sh reads this line). It is the same name as
@@ -417,12 +422,12 @@ repositories:
   - name: forge
     url: https://github.com/guardkit/forge.git
     branch: main
-    commit: d5d155e99dd63159c0b976603c96cb01a46b5517
+    commit: aa7a942d4f5f0ef9300938a0c9bf05e3ccd5804f
     role: build-context-root
   - name: guardkit
     url: https://github.com/guardkit/guardkit.git
     branch: main
-    commit: a5f8945aaf29923cca5fb8cafe4305d6dbf09bd9
+    commit: ae7d1d4eb5b4820343f8ee475cee1f73290be6ab
     role: named-context
   - name: nats-core
     url: https://github.com/guardkit/nats-core.git
